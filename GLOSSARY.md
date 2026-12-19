@@ -148,6 +148,22 @@ _Avoid_: Screening, moderation, review
 The outcome of vetting: `public`, `held back`, or `unsure`. A doubtful page is unsure and waits for the curator, except an incidental page, which is held back. The curator's own decision on a page comes first. A page with no verdict, or one changed since, is private.
 _Avoid_: Rating, status
 
+**Public text**:
+A page's transcription with each private person's name as initials and contact details removed. Made from the transcription by rule, never edited.
+_Avoid_: Redacted copy, sanitised text
+
+**Initials list**:
+The private people named in the writings, every way each is written, and the one set of initials that stands for them everywhere on the public site. Kept with the private data in `data/initials.yaml`.
+_Avoid_: Name map, alias file
+
+**Public figure**:
+Someone known to the public at large, who keeps their name on the public site.
+_Avoid_: Celebrity
+
+**Redacted page**:
+A page whose public text differs from its transcription. Its scan is never shown on the public site.
+_Avoid_: Withheld page (that one is removed altogether)
+
 ### Sharing
 
 **Family**:

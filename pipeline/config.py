@@ -59,6 +59,20 @@ class Paths:
         return self.data / "references"
 
     @property
+    def initials_file(self) -> Path:
+        """The initials that stand for each private person in the public version."""
+        return self.data / "initials.yaml"
+
+    @property
+    def names_found(self) -> Path:
+        return self.data / "names-found"
+
+    @property
+    def redacted(self) -> Path:
+        """Every page's public text, rebuilt by `archive redact`."""
+        return self.files_root / "redacted"
+
+    @property
     def publish_file(self) -> Path:
         """Which Railway project and volume the site is published to."""
         return self.data / "publish.yaml"
