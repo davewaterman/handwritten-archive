@@ -134,6 +134,24 @@ _Avoid_: Searchable page, kept page, visible page
 A page the curator has removed after the fact, such as one showing a bank account number. It leaves the site, search, the guide, and the Drive copy, image and text both; its master is kept. The one exception to nothing being hidden.
 _Avoid_: Hidden, private, sensitive page, redacted
 
+### The public version
+
+**Public text**:
+A page's transcription with each private person's name as initials and contact details removed. Made from the transcription by rule, never edited.
+_Avoid_: Redacted copy, sanitised text
+
+**Initials list**:
+The private people named in the writings, every way each is written, and the one set of initials that stands for them everywhere in the public version. Kept with the private data in `data/initials.yaml`.
+_Avoid_: Name map, alias file
+
+**Public figure**:
+Someone known to the public at large, who keeps their name in the public version.
+_Avoid_: Celebrity
+
+**Redacted page**:
+A page whose public text differs from its transcription. Its scan is never shown in the public version.
+_Avoid_: Withheld page (that one is removed altogether)
+
 ### Sharing
 
 **Family**:

@@ -199,6 +199,54 @@ def cmd_overview(args: argparse.Namespace, paths: Paths) -> int:
         return 1
 
 
+def cmd_initials(args: argparse.Namespace, paths: Paths) -> int:
+    import anthropic
+
+    from pipeline import initials
+
+    context = load_context(paths.context_file) or ""
+    who = person.load(paths.person_file)
+    client = anthropic.Anthropic()
+    try:
+        initials.find(paths.transcriptions, paths.names_found, context, who, paths.usage_file,
+                      client, only=args.bundles or None)
+        if args.bundles:
+            print("Run it without bundle names to read the rest and draft the list.")
+            return 0
+        people = initials.People.load(paths.initials_file)
+        added, public, cost = initials.draft(
+            initials.load_found(paths.names_found), people, paths.transcriptions, context, who,
+            paths.usage_file, client)
+        if added or public or cost:
+            initials.save(people, paths.initials_file)
+    except initials.InitialsError as e:
+        print(f"initials: {e}", file=sys.stderr)
+        return 1
+    unknown = sum(1 for p in people.people if not p.initials)
+    print(f"Added {added} people and {public} names of public figures (${cost:.2f}).")
+    print(f"{paths.initials_file} lists {len(people.people)} people; {unknown} have no initials yet.")
+    print("Fill in those you know, then run `archive redact`.")
+    return 0
+
+
+def cmd_redact(args: argparse.Namespace, paths: Paths) -> int:
+    from pipeline.initials import InitialsError
+    from pipeline.redact import build
+
+    try:
+        report = build(paths)
+    except InitialsError as e:
+        print(f"redact: {e}", file=sys.stderr)
+        return 1
+    print(f"Public text in {paths.redacted}: {report.pages} pages, {report.redacted} of them "
+          f"redacted. {report.scans_off} scans are left off.")
+    if report.not_ready:
+        print(f"No public text for {len(report.not_ready)} pages (run `archive initials`):")
+        for pid, why in report.not_ready.items():
+            print(f"  {pid}: {why}")
+    return 1 if report.not_ready else 0
+
+
 def cmd_names(paths: Paths) -> int:
     from pipeline import names
 
@@ -465,6 +513,12 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--propose", nargs="*", metavar="TOPIC",
                    help="Propose the topic sections again, starting from these names if given")
 
+    q = sub.add_parser("initials", help="List the people named, and their initials in public")
+    q.add_argument("bundles", nargs="*", metavar="BUNDLE",
+                   help="Only read these bundles for names, to try it out")
+
+    sub.add_parser("redact", help="Make every page's public text, without names or contact details")
+
     args = parser.parse_args(argv)
     paths = Paths.from_env()
     try:
@@ -497,6 +551,10 @@ def run(args: argparse.Namespace, paths: Paths) -> int:
         return cmd_score(args, paths)
     if args.command == "overview":
         return cmd_overview(args, paths)
+    if args.command == "initials":
+        return cmd_initials(args, paths)
+    if args.command == "redact":
+        return cmd_redact(args, paths)
     return cmd_transcribe(args, paths)
 
 

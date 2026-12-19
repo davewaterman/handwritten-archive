@@ -257,3 +257,45 @@ railway up --service site --ci
 ```
 
 The first time, link the folder to the Railway project with `railway link`. Only the code is uploaded: the writings reach the site through `archive site --publish`.
+
+---
+
+## The public version
+
+Text for a public version of the site, with every private person's name as initials and contact details removed. Nothing here publishes anything, and nothing decides whether a page may be public: that is separate.
+
+### List the people
+
+```
+uv run archive initials
+```
+
+Two models read every page for names and contact details (about $10 and fifteen minutes for 2,700 pages), then drafts `data/initials.yaml`. Give it bundle names, like `B3`, to read only those and stop before drafting. The list looks like this, with the people on the most pages first:
+
+```yaml
+people:
+- name: Edith Ashby
+  initials: EA
+  also: [Edith, Edie]
+- name: Otto
+  initials: null
+public:
+- Johnny Cash
+```
+
+- Fill in `initials` where it is `null` and you know them. Until you do, the first letter is used.
+- `also` is every way the person is written. If two entries are the same person, merge them by moving the names into one `also`.
+- `only_on` lists the pages where a name counts as theirs, for a name that is also a word or a place ("Will", "Rosa") or is shared with someone else. On any other page it is left alone.
+- Names under `public` are left as they are. Move one into `people` to have it replaced.
+
+Run it again after correcting or adding pages. It reads only those, and adds new names without changing anything you edited.
+
+### Make the public text
+
+```
+uv run archive redact
+```
+
+Rebuilds `redacted/` in your files folder from the transcriptions and the list: each page's public text, and the bundles' public titles. It takes seconds and uses no model. Each page's frontmatter says whether anything was replaced (`redacted`) and whether its scan may be shown (`show_scan`). A scan is left off if its page was redacted, or if the page is only described and not transcribed, since its scan may name people the text doesn't.
+
+A page that has changed since it was read for names, or has a name missing from the list, gets no public text. The command lists those pages.

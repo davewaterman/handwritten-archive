@@ -12,6 +12,8 @@ Data folder (a private git repo)
   bundles.yaml                      bundle ID → label, title, notes
   context.md                        people, places and habits, to help the model read
   overview.md                       the homepage's introduction
+  initials.yaml                     initials for each private person in the public version
+  names-found/B3.json               names and contact details found on each page
   publish.yaml                      which Railway project to publish to
   transcriptions/B3/B3-S17-P1.md    one file per page: YAML frontmatter and text
 
@@ -20,6 +22,7 @@ Files folder (on a drive, backed up)
   scans/B3/B3-S17-P1.jpg            sheet 17, front
   scans/B3/B3-S17-P2.jpg            sheet 17, back
   site/                             the built index and web-size images
+  redacted/                         each page's public text, rebuilt from the above
 ```
 
 `sample/` in this repo is a data folder in the same layout, with invented writings.
