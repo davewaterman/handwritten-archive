@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% block title %}{{ person.name }}’s writings{% endblock %}</title>
+<link rel="stylesheet" href="/static/basecoat/basecoat.cdn.min.css">
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+{% block header %}<header class="bar"><div class="wrap">
+<span><a class="home" href="/">{{ person.name }}’s writings</a>{% block crumb %}{% endblock %}</span>
+<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a><a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endblock %}</nav>
+</div></header>{% endblock %}
+{% block main %}{% endblock %}
+</body>
+</html>

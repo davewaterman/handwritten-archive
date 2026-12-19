@@ -1,0 +1,38 @@
+[project]
+name = "handwritten-archive"
+version = "0.1.0"
+description = "Turns a box of handwritten pages into a searchable site with a cited AI guide"
+requires-python = ">=3.14"
+dependencies = [
+    "anthropic",
+    "fastapi>=0.165.1",
+    "fastembed>=0.9.1",
+    "fpdf2>=2.9.0",
+    "jinja2>=3.1.6",
+    "numpy>=2.5.5",
+    "pillow",
+    "pydantic",
+    "python-dotenv",
+    "pyyaml",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+archive = "pipeline.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pypdf>=7.2.0",
+    "pytest",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pipeline", "web"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

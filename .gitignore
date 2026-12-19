@@ -1,0 +1,30 @@
+# Scans live on the external SSD, never in git
+*.jpg
+*.jpeg
+*.png
+!docs/images/*.png
+*.tif
+*.tiff
+*.heic
+*.pdf
+scans/
+
+# Secrets
+.env
+.env.*
+
+# The writings live in their own private repo
+/data
+/files
+
+# Local build artifacts
+*.sqlite
+*.db
+__pycache__/
+.venv/
+node_modules/
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json
+CLAUDE.local.md

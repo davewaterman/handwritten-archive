@@ -1,0 +1,49 @@
+/* Design tokens for the site. Rules for using them: docs/design.md.
+   Load after Basecoat: the second block maps these onto Basecoat's theme variables. */
+:root {
+  /* Colour: paper, ink and rust. Nothing outside this list. */
+  --paper: #faf7f1;        /* page background */
+  --surface: #fffdf9;      /* cards: things you open or read */
+  --panel: #f1eadf;        /* grouping panels; bundle folders */
+  --panel-edge: #e3d8c5;   /* border of panels and folders */
+  --line: #e0d6c6;         /* rules and card borders */
+  --ink: #2b2622;          /* text */
+  --ink-soft: #6f665d;     /* secondary text, captions */
+  --rust: #7a3e1d;         /* links, primary buttons, selected state: nothing else */
+  --rust-tint: #f3e6d6;    /* hover and selected backgrounds */
+  --on-rust: #fffaf3;      /* text on rust */
+
+  /* Type: serif for his words and our prose, sans for controls. */
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --text-xs: .72rem;   /* the year strip's year labels only */
+  --text-sm: .85rem;   /* captions, counts, meta */
+  --text-md: 1rem;     /* controls, card text */
+  --text-read: 1.15rem;/* reading prose (serif), line-height 1.65 */
+  --text-h3: 1.2rem;
+  --text-h2: 1.7rem;
+  --text-h1: 2.2rem;
+  --measure: 40rem;    /* longest line of prose */
+
+  /* Space: a 4px step; use only these. */
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s6: 1.5rem; --s8: 2rem; --s12: 3rem;
+
+  /* Shape */
+  --r-sm: .375rem;  /* chips, buttons, inputs */
+  --r-md: .5rem;    /* cards, folders */
+  --r-lg: 1rem;     /* panels */
+  --page: 70rem;    /* widest content */
+}
+
+/* Basecoat theme, from the tokens above. */
+:root {
+  --background: var(--paper); --foreground: var(--ink);
+  --card: var(--surface); --card-foreground: var(--ink);
+  --popover: var(--surface); --popover-foreground: var(--ink);
+  --primary: var(--rust); --primary-foreground: var(--on-rust);
+  --secondary: var(--panel); --secondary-foreground: var(--ink);
+  --muted: var(--panel); --muted-foreground: var(--ink-soft);
+  --accent: var(--rust-tint); --accent-foreground: var(--rust);
+  --border: var(--line); --input: var(--panel-edge); --ring: var(--rust);
+  --radius: var(--r-md);
+}

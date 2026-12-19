@@ -1,0 +1,155 @@
+/* Site-wide layout and type, from tokens.css. Rules: docs/design.md.
+   Basecoat's reset clears margins and heading sizes, so the reading defaults live here. */
+
+html { background:var(--paper); }
+body { font-family:var(--sans); font-size:var(--text-md); line-height:1.5; color:var(--ink); background:var(--paper); }
+:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
+
+/* Frame: a bar across the top, then the page. */
+.wrap { max-width:var(--page); margin:0 auto; padding-inline:var(--s6); }
+.bar { border-bottom:1px solid var(--line); }
+.bar .wrap { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); align-items:center; justify-content:space-between; padding-block:var(--s3); }
+.bar .home { font-family:var(--serif); font-size:var(--text-h3); color:var(--ink); text-decoration:none; }
+.bar .crumb { color:var(--ink-soft); font-size:var(--text-sm); }
+.bar .crumb a { color:inherit; }
+.bar nav { display:flex; flex:1; justify-content:flex-end; gap:var(--s2); align-items:center; flex-wrap:wrap; }
+.bar form { display:flex; gap:var(--s2); width:min(100%, 22rem); }
+main { padding-block:var(--s8) var(--s12); }
+main > .meta:first-child { margin-bottom:var(--s4); }
+main.narrow { max-width:calc(var(--measure) + 2 * var(--s6)); }
+
+/* Type */
+h1, h2, h3 { font-family:var(--serif); font-weight:500; letter-spacing:-.005em; line-height:1.25; }
+h1 { font-size:var(--text-h1); margin-bottom:var(--s3); }
+h2 { font-size:var(--text-h2); margin:var(--s12) 0 var(--s4); }
+h3 { font-size:var(--text-h3); }
+p + p { margin-top:var(--s3); }
+main a:not(.btn):not(.badge):not(.folder):not(.row) { color:var(--rust); text-decoration:underline; text-underline-offset:3px; text-decoration-color:color-mix(in srgb, var(--rust) 35%, transparent); }
+main a:not(.btn):not(.badge):not(.folder):not(.row):hover { text-decoration-color:var(--rust); }
+.read { font-family:var(--serif); font-size:var(--text-read); line-height:1.65; max-width:var(--measure); }
+.meta { color:var(--ink-soft); font-size:var(--text-sm); }
+.lede { margin-bottom:var(--s6); }
+
+/* Forms: Basecoat's input, textarea and select, laid out in rows. */
+.field-row { display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center; }
+.field-row .input[type=search] { flex:1; min-width:12rem; max-width:28rem; }
+.panel { background:var(--panel); border:1px solid var(--panel-edge); border-radius:var(--r-lg); padding:var(--s4) var(--s6); margin-top:var(--s4); }
+summary { display:list-item; list-style:disclosure-closed inside; }
+details[open] > summary { list-style-type:disclosure-open; }
+.panel summary { cursor:pointer; color:var(--ink-soft); font-size:var(--text-sm); }
+.panel[open] summary { margin-bottom:var(--s4); }
+.panel .grid { display:grid; gap:var(--s4); grid-template-columns:repeat(auto-fit, minmax(12rem, 1fr)); align-items:end; }
+.panel label { display:grid; gap:var(--s1); min-width:0; font-size:var(--text-sm); color:var(--ink-soft); }
+.panel label > .input, .panel label > .select { width:100%; min-width:0; }
+.panel .years { display:flex; gap:var(--s2); }
+.panel .years .input { width:6rem; }
+
+/* Lists of pages: ruled rows, first words in serif, where they are in sans. */
+ul.rows { margin-top:var(--s6); border-bottom:1px solid var(--line); }
+ul.rows li { border-top:1px solid var(--line); }
+ul.rows a.row { display:block; padding:var(--s3) var(--s2); color:inherit; text-decoration:none; font-family:var(--serif); font-size:1.05rem; }
+ul.rows a.row:hover, ul.rows a.row:focus-visible { background:var(--rust-tint); color:var(--rust); }
+ul.rows .meta { display:block; font-family:var(--sans); }
+ul.rows li.aside { opacity:.65; }
+mark { background:var(--rust-tint); color:inherit; padding:0 .1em; border-radius:2px; }
+
+/* Bundles: folders, and only for bundles. */
+.folders { display:grid; gap:var(--s8) var(--s4); grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); margin-top:var(--s8); }
+.folder { position:relative; display:block; background:var(--panel); border:1px solid var(--panel-edge); border-radius:0 var(--r-md) var(--r-md) var(--r-md); padding:var(--s4); color:inherit; text-decoration:none; min-height:7rem; }
+.folder::before { content:attr(data-tab); position:absolute; left:-1px; bottom:100%; background:inherit; border:1px solid var(--panel-edge); border-bottom:0; border-radius:var(--r-sm) var(--r-sm) 0 0; padding:2px var(--s3); font-size:var(--text-sm); color:var(--ink-soft); max-width:80%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.folder:hover { background:var(--surface); box-shadow:0 2px 10px rgb(43 38 34 / .07); }
+.folder h3 { font-size:var(--text-h3); }
+.folder p { margin-top:var(--s1); }
+.folder .meta { margin-top:var(--s2); }
+.folder[hidden] { display:none; }
+
+/* Homepage. The photo beside the overview, then topic tabs, family chips, the box. */
+.intro { display:grid; gap:var(--s12); grid-template-columns:20rem minmax(0, 1fr); align-items:center; margin-top:var(--s4); }
+.intro.no-photo { grid-template-columns:minmax(0, 1fr); }
+.intro figure img { display:block; width:100%; height:auto; }
+.intro figcaption { text-align:center; white-space:nowrap; color:var(--ink-soft); font-size:var(--text-sm); margin-top:var(--s2); }
+.facts { display:flex; flex-wrap:wrap; gap:var(--s4) var(--s8); margin-top:var(--s6); }
+.facts div { display:flex; flex-direction:column-reverse; }
+.facts dd { font-family:var(--serif); font-size:var(--text-h2); line-height:1.1; }
+.facts dt { color:var(--ink-soft); font-size:var(--text-sm); }
+.topics { display:grid; grid-template-columns:16rem minmax(0, 1fr); gap:var(--s6); align-items:start; }
+.topics:has(nav[hidden]) { grid-template-columns:minmax(0, 1fr); }
+.topics .panels { display:grid; gap:var(--s4); min-width:0; }
+.topics nav[role=tablist] { display:flex; flex-direction:column; height:auto; background:transparent; padding:0; gap:2px; border-left:1px solid var(--line); border-radius:0; }
+.topics nav[role=tablist][hidden] { display:none; }
+.topics nav[role=tablist] button { justify-content:flex-start; text-align:left; height:auto; padding:var(--s2) var(--s4); border:0; border-left:3px solid transparent; margin-left:-1px; border-radius:0 var(--r-sm) var(--r-sm) 0; box-shadow:none; font-family:var(--serif); font-size:var(--text-md); white-space:normal; color:var(--ink-soft); background:transparent; }
+.topics nav[role=tablist] button[aria-selected=true] { background:var(--surface); border-left-color:var(--rust); color:var(--rust); }
+.topics .card { padding:var(--s8); gap:0; }
+.topics h3 { font-size:var(--text-h2); margin-bottom:var(--s3); }
+.topics .questions { padding-inline:0; display:flex; flex-wrap:wrap; gap:var(--s2); margin-top:var(--s6); }
+.topics .questions .btn[data-variant] { white-space:normal; max-width:100%; height:auto; min-height:2rem; padding-block:var(--s1); text-align:left; }
+.topics .card > .meta { margin-top:var(--s4); }
+.family { padding:var(--s8); margin-top:var(--s12); }
+.family h2 { margin-top:0; }
+.family .chips { display:flex; flex-wrap:wrap; gap:var(--s2); margin-top:var(--s4); }
+.family .badge { background:var(--surface); border-color:var(--panel-edge); padding:var(--s1) var(--s3); font-size:var(--text-sm); }
+.family .badge:hover { background:var(--rust-tint); color:var(--rust); }
+/* The year strip: a column per year, its height the pages written that year. */
+.years { margin-top:var(--s6); }
+.years[hidden] { display:none; }
+.strip, .strip-years { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:3px; }
+.strip { align-items:end; height:5.5rem; border-bottom:1px solid var(--line); }
+.strip button { all:unset; box-sizing:border-box; cursor:pointer; height:100%; display:flex; align-items:flex-end; border-radius:var(--r-sm) var(--r-sm) 0 0; }
+.strip button i { display:block; width:100%; min-height:3px; background:var(--panel-edge); border-radius:2px 2px 0 0; }
+.strip button:hover i { background:var(--ink-soft); }
+.strip button[aria-pressed=true] i { background:var(--rust); }
+.strip button:disabled { cursor:default; }
+.strip button:disabled i { background:transparent; border-bottom:1px dashed var(--line); }
+.strip button:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
+.strip-years { font-size:var(--text-xs); color:var(--ink-soft); margin-top:var(--s1); text-align:center; }
+.strip-foot { display:flex; flex-wrap:wrap; gap:var(--s2); justify-content:space-between; align-items:center; margin-top:var(--s3); font-size:var(--text-sm); color:var(--ink-soft); }
+.strip-foot .btn + .btn { margin-left:var(--s2); }
+.strip-foot .btn[aria-pressed=true] { background:var(--rust); color:var(--on-rust); border-color:var(--rust); }
+@media (max-width:760px) {
+  .intro, .topics { grid-template-columns:minmax(0, 1fr); gap:var(--s6); }
+  .intro figure { max-width:15rem; margin:0 auto; }
+  /* Basecoat's fit-content would stretch the page to fit every tab; min-width:0 makes the row scroll instead.
+     It runs to the screen's edge, so a tab is cut mid-word and it's clear there are more. */
+  .topics nav[role=tablist] { flex-direction:row; width:auto; min-width:0; margin-right:calc(-1 * var(--s4)); justify-content:flex-start; overflow-x:auto; border-left:0; border-bottom:1px solid var(--line); }
+  .topics nav[role=tablist] button { white-space:nowrap; padding-inline:var(--s3); border-left:0; border-bottom:3px solid transparent; margin-left:0; border-radius:0; }
+  .topics nav[role=tablist] button[aria-selected=true] { border-bottom-color:var(--rust); }
+  .topics .card, .family { padding:var(--s6); }
+  .strip-years span:nth-child(even) { visibility:hidden; }
+}
+
+/* A page: the scan beside its words. */
+.page-head .badges { display:flex; flex-wrap:wrap; gap:var(--s1); margin-top:var(--s2); }
+.page-head .actions { margin-top:var(--s4); }
+.spread { display:grid; gap:var(--s6); margin-top:var(--s6); }
+.scan img { width:100%; height:auto; display:block; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-sm); }
+.text { white-space:pre-wrap; overflow-wrap:break-word; font-family:var(--serif); font-size:var(--text-read); line-height:1.65; }
+.guess, .note { color:var(--ink-soft); }
+.note { font-style:italic; }
+blockquote.other { margin:var(--s4) 0; padding:var(--s1) 0 var(--s1) var(--s4); border-left:3px solid var(--line); color:var(--ink-soft); font-style:italic; }
+blockquote.other cite { display:block; font:600 var(--text-sm)/1.6 var(--sans); font-style:normal; }
+nav.turn { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); justify-content:space-between; border-top:1px solid var(--line); margin-top:var(--s8); padding-top:var(--s4); }
+@media (min-width:900px) {
+  .spread { grid-template-columns:1fr 1fr; align-items:start; }
+  .scan { position:sticky; top:var(--s4); }
+  .scan img { max-height:94vh; width:auto; max-width:100%; }
+}
+
+/* Ask */
+.turn-q { border-top:1px solid var(--line); padding-top:var(--s4); margin-top:var(--s6); }
+.turn-q .q { font-family:var(--serif); font-style:italic; color:var(--ink-soft); }
+.turn-q .a { font-family:var(--serif); font-size:var(--text-read); line-height:1.65; margin-top:var(--s3); }
+.turn-q .a > * + * { margin-top:var(--s3); }
+.turn-q blockquote { padding-left:var(--s4); border-left:3px solid var(--line); white-space:pre-wrap; }
+.turn-q .used { margin-top:var(--s4); }
+.turn-q .used summary { cursor:pointer; }
+#ask { margin-top:var(--s6); }
+#ask .textarea { width:100%; font-size:var(--text-md); }
+#ask .field-row { margin-top:var(--s2); }
+
+@media (max-width:600px) {
+  .wrap { padding-inline:var(--s4); }
+  h1 { font-size:var(--text-h2); }
+  .bar nav:has(form) { flex-basis:100%; }
+  .bar form { width:auto; flex:1; }
+}

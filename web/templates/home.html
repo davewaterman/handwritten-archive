@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block tools %}{% if bundles %}<form action="/search" method="get"><input class="input" type="search" name="q" placeholder="Search his writings" aria-label="Search his writings"><button class="btn" data-variant="secondary">Search</button></form><a class="btn" href="/ask">Ask a question</a>{% endif %}{% endblock %}
+{% block main %}<main class="wrap home">
+<p class="meta">Hello, {{ name }}.</p>
+{% if bundles %}
+<section class="intro{% if not photo %} no-photo{% endif %}">
+{% if photo %}<figure>
+<img src="/photo.webp" alt="{{ person.photo_alt }}" width="1199" height="1312">
+<figcaption>{{ person.full_name }}, {{ person.years }}</figcaption>
+</figure>{% endif %}
+<div>
+{% if intro %}<div class="read">{% for p in intro %}<p>{{ p }}</p>{% endfor %}</div>{% endif %}
+<dl class="facts">
+<div><dt>bundles</dt><dd>{{ bundles|length }}</dd></div>
+<div><dt>pages</dt><dd>{{ "{:,}".format(pages) }}</dd></div>
+{% if first %}<div><dt>years</dt><dd>{{ first }}{% if last != first %}–{{ last }}{% endif %}</dd></div>{% endif %}
+</dl>
+</div>
+</section>
+
+{% if topics %}
+<h2>What he wrote about</h2>
+<div class="tabs topics" id="topics">
+<nav role="tablist" aria-orientation="vertical" hidden>
+{% for t in topics %}<button type="button" role="tab" id="topics-tab-{{ loop.index }}" aria-controls="topics-panel-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">{{ t.title }}</button>
+{% endfor %}</nav>
+<div class="panels">
+{% for t in topics %}<div role="tabpanel" id="topics-panel-{{ loop.index }}" aria-labelledby="topics-tab-{{ loop.index }}" tabindex="-1">
+<article class="card">
+<h3>{{ t.title }}</h3>
+<p class="read">{{ t.text }}</p>
+{% if t.questions %}<div class="questions">{% for q in t.questions %}<a class="btn" data-variant="outline" data-size="sm" href="{{ ask_link(q) }}">{{ q }}</a>{% endfor %}</div>{% endif %}
+{% if t.bundles %}<p class="meta">Most in {% for b in t.bundles %}<a href="/b/{{ b }}">{{ b|bundle_name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+</article>
+</div>
+{% endfor %}</div>
+</div>
+{% endif %}
+
+{% if family.text or family.names %}
+<section class="panel family">
+<h2>Family and friends</h2>
+{% if family.text %}<p class="read">{{ family.text }}</p>{% endif %}
+{% if family.names %}<div class="chips">{% for n in family.names %}<a class="badge" data-variant="outline" href="{{ ask_link(family_question(n)) }}">{{ n }}</a>{% endfor %}</div>{% endif %}
+</section>
+{% endif %}
+
+<h2>Browse the box</h2>
+<p class="read">{{ person.name }} kept loose sheets clipped together in bundles. They’re numbered in the order they sat in the box, and nothing has been rearranged. Each sheet has a front and a back. Every page shows the paper beside its words: his handwriting is hard to read and a computer did the reading, so trust the picture over the text.</p>
+{% if strip %}<div class="years" role="group" aria-label="Filter the bundles by year" hidden>
+<div class="strip">{% for s in strip %}<button type="button" data-year="{{ s.year }}" aria-pressed="false" title="{{ s.year }}: about {{ s.pages }} pages" aria-label="{{ s.year }}, about {{ s.pages }} pages"{% if not s.pages %} disabled{% endif %}><i style="height:{{ (s.height * 100)|round(1) }}%"></i></button>{% endfor %}</div>
+<div class="strip-years" aria-hidden="true">{% for s in strip %}<span>’{{ "%02d"|format(s.year % 100) }}</span>{% endfor %}</div>
+<div class="strip-foot">
+<span>Pages written each year. Pick a year to see its bundles.</span>
+<span>{% if undated %}<button class="btn" type="button" data-size="sm" data-variant="outline" data-year="undated" aria-pressed="false">Undated</button>{% endif %}<button class="btn" type="button" data-size="sm" data-variant="outline" data-year="all" aria-pressed="true">All years</button></span>
+</div>
+</div>{% endif %}
+<div class="folders">
+{% for b in bundles %}<a class="folder" href="/b/{{ b.id }}" data-tab="{{ b.when }}" data-years="{{ b.years|join(' ') }}"><h3>{{ b.name }}</h3>{% if b.topics %}<p>{{ b.topics }}</p>{% endif %}<p class="meta">{{ b.count }} page{{ "" if b.count == 1 else "s" }}</p></a>
+{% endfor %}</div>
+{% else %}<p class="read">The writings will appear here by Christmas.</p>{% endif %}
+</main>
+<script src="/static/home.js" defer></script>
+<script src="/static/basecoat/basecoat.min.js" defer></script>
+<script src="/static/basecoat/tabs.min.js" defer></script>
+{% endblock %}

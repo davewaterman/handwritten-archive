@@ -1,0 +1,12 @@
+.venv
+.git
+.claude
+data
+sample
+samples
+scans
+tests
+docs
+**/__pycache__
+.env
+.env.*

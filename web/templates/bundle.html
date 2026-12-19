@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ bundle.title or bundle.id|bundle_name }} · {{ person.name }}’s writings{% endblock %}
+{% block main %}<main class="wrap narrow">
+<h1>{{ bundle.title or bundle.id|bundle_name }}</h1>
+<p class="meta">{{ bundle.id|bundle_name }} · {{ pages|length }} page{{ "" if pages|length == 1 else "s" }}</p>
+<ul class="rows">
+{% for p in pages %}<li{% if not p.indexed %} class="aside"{% endif %}><a class="row" href="/p/{{ p.id }}">{{ p.start or "(no words)" }}<span class="meta">{{ p.id|page_name(false) }}{% if p.date_estimate %} · {{ p.date_estimate }}{% endif %}{% if p.author == "other" and not p.incidental %} · someone else’s words{% endif %}</span></a></li>
+{% endfor %}</ul>
+</main>{% endblock %}

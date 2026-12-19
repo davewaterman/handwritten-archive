@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% if q %}{{ q }} · {% endif %}Search · {{ person.name }}’s writings{% endblock %}
+{% block main %}<main class="wrap narrow">
+<h1>Search his writings</h1>
+<form action="/search" method="get">
+<div class="field-row"><input class="input" type="search" name="q" value="{{ q }}" placeholder="Words he used, or a &quot;phrase in quotes&quot;" aria-label="Search for" autofocus><button class="btn">Search</button></div>
+<details class="panel"{% if filters.any() %} open{% endif %}><summary>Narrow it down</summary>
+<div class="grid">
+<label>Bundle <select class="select" name="bundle"><option value="">Any</option>
+{% for b in bundles %}<option value="{{ b.id }}"{% if b.id == filters.bundle %} selected{% endif %}>{{ b.id|bundle_name }}{% if b.title %} · {{ b.title }}{% endif %}</option>
+{% endfor %}</select></label>
+<label>Tag <input class="input" name="tag" list="tags" value="{{ filters.tag or "" }}"></label>
+<datalist id="tags">{% for t in tags %}<option value="{{ t }}">{% endfor %}</datalist>
+<div class="years"><label>From year <input class="input" name="year_from" inputmode="numeric" value="{{ filters.year_from or "" }}"></label>
+<label>to <input class="input" name="year_to" inputmode="numeric" value="{{ filters.year_to or "" }}"></label></div>
+</div>
+</details>
+</form>
+{% if asked %}
+<p class="meta" style="margin-top:var(--s6)">{% if results.total %}{{ results.total }} page{{ "" if results.total == 1 else "s" }}{% if results.total > results.hits|length %}, showing {{ offset + 1 }}–{{ offset + results.hits|length }}{% endif %}{% else %}No pages match. Try fewer words, or another form of the word.{% endif %}</p>
+<ul class="rows">
+{% for h in results.hits %}<li><a class="row" href="/p/{{ h.id }}"><span class="meta">{{ h.id|page_name }}{% if h.date %} · {{ h.date.split(" (")[0] }}{% endif %}{% if h.tags %} · {{ h.tags|join(", ") }}{% endif %}{% if h.author in ("other", "mixed") %} · partly others’ words{% endif %}</span>{{ h.snippet }}</a></li>
+{% endfor %}</ul>
+<nav class="turn">
+{% if prev_start is not none %}<a class="btn" data-variant="outline" rel="prev" href="/search?{{ params|urlencode }}&amp;start={{ prev_start }}">← Earlier results</a>{% else %}<span></span>{% endif %}
+{% if next_start is not none %}<a class="btn" data-variant="outline" rel="next" href="/search?{{ params|urlencode }}&amp;start={{ next_start }}">More results →</a>{% endif %}
+</nav>
+{% endif %}
+</main>{% endblock %}

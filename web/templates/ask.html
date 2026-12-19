@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Ask · {{ person.name }}’s writings{% endblock %}
+{% block main %}<main class="wrap narrow">
+<h1>Ask about his writings</h1>
+{% if ready %}
+<p class="read">Ask what {{ person.name }} wrote about something: a person, a place, a time in his life, an idea. The guide answers only from his pages, quotes him, and links each quote to the page so you can see the paper itself. It can be wrong, so check the page. Nothing you ask is kept.</p>
+<div id="chat"></div>
+<form id="ask">
+<textarea class="textarea" name="question" rows="2" maxlength="1500" placeholder="What did {{ person.name }} write about…" aria-label="Your question" required{% if q %} autofocus{% endif %}>{{ q }}</textarea>
+<div class="field-row"><button class="btn">Ask</button><button class="btn" data-variant="secondary" type="button" id="restart" hidden>Start over</button></div>
+</form>
+<script>
+(() => {
+  const chat = document.getElementById("chat"), form = document.getElementById("ask");
+  const box = form.elements.question, button = form.querySelector("button"), restart = document.getElementById("restart");
+  const ID = /\[((?:B\d+-S\d+-P[12])(?:[,;]\s*B\d+-S\d+-P[12])*)\]/g;
+  let history = [];
+
+  const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+
+  // Plain text with "> " quote lines; page IDs it was given become links, others stay text.
+  // The guide is asked for no bold but sometimes uses **lead-ins** anyway: show them as bold.
+  function render(text, known) {
+    const cite = s => esc(s).replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, "<strong>$1</strong>").replace(ID, (m, ids) => "[" + ids.split(/[,;]\s*/).map(id =>
+      known.has(id) ? `<a href="/p/${id}">${esc(known.get(id))}</a>` : id).join("; ") + "]");
+    return text.trim().split(/\n\s*\n/).map(block => {
+      const lines = block.split("\n");
+      if (lines.every(l => l.startsWith(">")))
+        return "<blockquote>" + cite(lines.map(l => l.replace(/^>\s?/, "")).join("\n")) + "</blockquote>";
+      return "<p>" + cite(block) + "</p>";
+    }).join("");
+  }
+
+  function turn(question) {
+    const div = document.createElement("div");
+    div.className = "turn-q";
+    div.innerHTML = `<p class="q">${esc(question)}</p><div class="a"><p class="meta">Looking through his pages…</p></div><details class="used" hidden><summary class="meta"></summary><ul class="rows"></ul></details>`;
+    chat.appendChild(div);
+    return div;
+  }
+
+  async function ask(question) {
+    const div = turn(question), out = div.querySelector(".a");
+    let text = "", known = new Map(), failed = null;
+    button.disabled = true;
+    try {
+      const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question, history})});
+      if (!r.ok) {
+        failed = (await r.json().catch(() => ({}))).error || "Something went wrong. Please try again.";
+      } else {
+        const reader = r.body.getReader(), dec = new TextDecoder();
+        let buf = "";
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, {stream: true});
+          let nl;
+          while ((nl = buf.indexOf("\n")) >= 0) {
+            const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+            if (!line) continue;
+            const e = JSON.parse(line);
+            if (e.pages) {
+              known = new Map(e.pages.map(p => [p.id, p.name]));
+              const used = div.querySelector(".used");
+              used.querySelector("summary").textContent = `Pages the guide read (${e.pages.length})`;
+              used.querySelector("ul").innerHTML = e.pages.map(p =>
+                `<li><a class="row" href="/p/${p.id}"><span class="meta">${esc(p.name)}${p.date ? " · " + esc(p.date) : ""}</span>${esc(p.start)}</a></li>`).join("");
+              used.hidden = !e.pages.length;
+            }
+            if (e.text) { text += e.text; out.innerHTML = render(text, known); }
+            if (e.error) failed = e.error;
+          }
+        }
+      }
+    } catch (err) {
+      failed = "The connection dropped. Please try again.";
+    }
+    if (failed) out.insertAdjacentHTML("beforeend", `<p class="meta">${esc(failed)}</p>`);
+    else history.push({q: question, a: text});
+    if (!text && !failed) out.innerHTML = '<p class="meta">No answer came back. Please try again.</p>';
+    button.disabled = false;
+    restart.hidden = !history.length;
+  }
+
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    const q = box.value.trim();
+    if (!q || button.disabled) return;
+    box.value = "";
+    ask(q);
+  });
+  box.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
+  });
+  // A question from a homepage link waits in the box, cursor at its end, until Ask is pressed.
+  if (box.value) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+  restart.addEventListener("click", () => { history = []; chat.innerHTML = ""; restart.hidden = true; box.focus(); });
+})();
+</script>
+{% else %}
+<p class="read">The guide isn’t ready yet. Until it is, you can <a href="/search">search his writings</a>.</p>
+{% endif %}
+</main>{% endblock %}

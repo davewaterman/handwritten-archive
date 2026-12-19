@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ page.id|page_name }} · {{ person.name }}’s writings{% endblock %}
+{% block crumb %}<span class="crumb"> › <a href="/b/{{ page.bundle }}">{{ page.bundle|bundle_name }}</a></span>{% endblock %}
+{% block main %}<main class="wrap">
+<div class="page-head">
+<h1>{{ page.id|page_name }}</h1>
+<p class="meta">{% if page.date_estimate %}{{ page.date_estimate }}{% else %}Undated{% endif %}{% if page.page_number %} · his page {{ page.page_number }}{% endif %} · <span title="Page code, for citing">{{ page.id }}</span></p>
+{% if tags %}<p class="badges">{% for t in tags %}<a class="badge" data-variant="outline" href="/search?tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}</p>{% endif %}
+{% if not page.indexed %}<p class="meta">{% if page.incidental %}Not {{ person.name }}’s: this is the paper he wrote on the other side of.{% else %}Scratch work, described rather than transcribed.{% endif %}</p>{% endif %}
+{% if other_side %}<p class="actions"><a class="btn" data-variant="secondary" data-size="sm" href="/p/{{ other_side }}">Turn the sheet over</a></p>{% endif %}
+</div>
+<div class="spread">
+{% if page.image %}<div class="scan"><a href="/img/{{ page.id }}.jpg?v={{ page.image }}"><img src="/img/{{ page.id }}.jpg?v={{ page.image }}" alt="Scan of {{ page.id|page_name }}"></a></div>{% endif %}
+<div>{{ body }}</div>
+</div>
+<nav class="turn">
+{% if before %}<a class="btn" data-variant="outline" rel="prev" href="/p/{{ before }}">← {{ before|page_name(false) }}</a>{% else %}<span></span>{% endif %}
+{% if after %}<a class="btn" data-variant="outline" rel="next" href="/p/{{ after }}">{{ after|page_name(false) }} →</a>{% endif %}
+</nav>
+</main>{% endblock %}
