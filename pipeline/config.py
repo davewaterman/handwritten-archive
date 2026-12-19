@@ -68,6 +68,20 @@ class Paths:
         return self.data / "usage.tsv"
 
     @property
+    def rules_file(self) -> Path:
+        """What may be shown to the public, in the curator's words."""
+        return self.data / "public-rules.md"
+
+    @property
+    def decisions_file(self) -> Path:
+        """The curator's own verdicts on single pages."""
+        return self.data / "public-decisions.yaml"
+
+    @property
+    def vetting(self) -> Path:
+        return self.data / "vetting"
+
+    @property
     def transcriptions(self) -> Path:
         return self.transcriptions_dir or self.data / "transcriptions"
 

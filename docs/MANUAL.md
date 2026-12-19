@@ -150,6 +150,34 @@ Open its transcription, `data/transcriptions/B3/B3-S17-P2.md`, and add `withheld
 
 ---
 
+## The public site
+
+### Vet the pages
+
+Decides which pages strangers may see. First write what may be public and what may not, in your own words, in `data/public-rules.md`: the topics, the people to protect, what to do with other people's work. Then try it on a few:
+
+```
+uv run archive vet --sample 60
+```
+
+It prints how many came out public, held back and unsure, and what the rest would cost. Read some results in `data/vetting/`, adjust the rules, and try again. When they look right, run it on everything:
+
+```
+uv run archive vet
+```
+
+Claude checks every page against each rule. If it has a doubt, the page is **unsure** and waits for you (an incidental page is held back instead). Each result gives the reason, the question for you to decide, and the questionable words. Withheld pages are never sent.
+
+It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs about half a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
+
+To hold one page back yourself, add it to `data/public-decisions.yaml`. It settles that page only and isn't treated as a rule:
+
+```yaml
+B3-S17-P1: {verdict: held back, why: "could hurt someone"}
+```
+
+---
+
 ## The Drive copy
 
 The family's shared folder: a web copy and the transcription of every page, in a folder per bundle, and `<name> - All Writings.pdf` with all the text in one searchable document.

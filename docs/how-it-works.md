@@ -13,6 +13,9 @@ Data folder (a private git repo)
   context.md                        people, places and habits, to help the model read
   overview.md                       the homepage's introduction
   publish.yaml                      which Railway project to publish to
+  public-rules.md                   what strangers may see, in the curator's words
+  public-decisions.yaml             the curator's own verdicts on single pages
+  vetting/B3.json                   each page's verdict, with reasons and quotes
   transcriptions/B3/B3-S17-P1.md    one file per page: YAML frontmatter and text
 
 Files folder (on a drive, backed up)
