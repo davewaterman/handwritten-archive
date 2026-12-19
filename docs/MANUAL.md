@@ -166,9 +166,9 @@ It prints how many came out public, held back and unsure, and what the rest woul
 uv run archive vet
 ```
 
-Two models read every page without seeing each other's answer. If they disagree, or either has a doubt, the page is **unsure** and waits for you (an incidental page is held back instead). Each result gives the reason and quotes the questionable words. Withheld pages are never sent.
+Claude reads every page twice, the second time rule by rule and without seeing the first answer. If the two disagree, or either has a doubt, the page is **unsure** and waits for you (an incidental page is held back instead). Each result gives the reason, the question for you to decide, and the questionable words. Withheld pages are never sent.
 
-It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs a little over a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
+It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs a little under a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
 
 ---
 

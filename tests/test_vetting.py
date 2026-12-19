@@ -15,27 +15,28 @@ from pipeline.transcription import Transcription
 from pipeline.vetting import Pass, combine
 from tests.conftest import WALTER
 
-OPUS, SONNET = vetting.MODELS
+FIRST, SECOND = 0, 1  # the two readings
 
 
 def said(verdict: str, *passages: str) -> Pass:
-    return Pass(verdict=verdict, reason="Because.", passages=list(passages))
+    return Pass(verdict=verdict, reason="Because.", check="", passages=list(passages))
 
 
 class FakeClient:
-    """Answers "public" unless told what a model says about a page."""
+    """Answers "public" unless told what a reading says about a page."""
 
     def __init__(self, answers: dict | None = None):
         self.answers = answers or {}
-        self.asked: list[tuple[str, str]] = []
+        self.asked: list[tuple[str, int]] = []
         self.requests: list[dict] = []
         self.messages = SimpleNamespace(parse=self._parse)
 
     def _parse(self, **kw):
         page = kw["messages"][0]["content"][-1]["text"].split('id="')[1].split('"')[0]
-        self.asked.append((page, kw["model"]))
+        reading = int(kw["system"][0]["text"].endswith(vetting.READINGS[1]))
+        self.asked.append((page, reading))
         self.requests.append(kw)
-        answer = self.answers.get((page, kw["model"]), said("public"))
+        answer = self.answers.get((page, reading), said("public"))
         if isinstance(answer, Exception):
             raise answer
         stop = answer if isinstance(answer, str) else "end_turn"
@@ -105,26 +106,26 @@ def test_a_doubtful_incidental_page_is_held_back() -> None:
     assert combine([said("public"), said("public")], incidental=True) == "public"
 
 
-def test_each_page_is_read_by_both_models_and_saved(archive: Paths) -> None:
+def test_each_page_is_read_twice_and_saved(archive: Paths) -> None:
     client = FakeClient({("B1-S2-P1", m): said("held back", "took the trombone")
-                         for m in (OPUS, SONNET)})
+                         for m in (FIRST, SECOND)})
     report = vet(archive, client)
     assert sorted(client.asked) == sorted((p, m) for p in ("B1-S1-P1", "B1-S2-P1")
-                                          for m in (OPUS, SONNET))
+                                          for m in (FIRST, SECOND))
     assert report.vetted == {"B1-S1-P1": "public", "B1-S2-P1": "held back"}
     assert report.remaining == 0 and report.cost > 0
     saved = json.loads((archive.vetting / "B1.json").read_text())["B1-S2-P1"]
-    assert [p["model"] for p in saved["passes"]] == [OPUS, SONNET]
+    assert len(saved["passes"]) == 2
     assert saved["passes"][0]["reason"] == "Because."
     assert saved["passes"][0]["passages"] == ["took the trombone"]
     assert "B1-S1-P1\tvetting" in archive.usage_file.read_text()
 
 
-def test_neither_model_sees_the_others_answer(archive: Paths) -> None:
+def test_neither_reading_sees_the_others_answer(archive: Paths) -> None:
     client = FakeClient()
     vet(archive, client, only=["B1-S1-P1"])
     first, second = client.requests
-    assert first["messages"] == second["messages"] and first["system"] == second["system"]
+    assert first["messages"] == second["messages"]
     assert "missing trombone" in first["system"][0]["text"]
     assert "Walter Ashby" in first["system"][0]["text"]
 
@@ -161,10 +162,10 @@ def test_changed_tags_and_author_count_as_a_change(archive: Paths) -> None:
 
 def test_a_failed_page_stays_private_and_is_tried_again(archive: Paths) -> None:
     down = anthropic.APIConnectionError(request=httpx.Request("POST", "https://example.com"))
-    report = vet(archive, FakeClient({("B1-S1-P1", SONNET): down}))
+    report = vet(archive, FakeClient({("B1-S1-P1", SECOND): down}))
     assert list(report.failed) == ["B1-S1-P1"] and report.remaining == 1
     assert current(archive, "B1-S1-P1") is None
-    assert f"B1-S1-P1\tvetting\t{OPUS}" in archive.usage_file.read_text()  # it still cost something
+    assert f"B1-S1-P1\tvetting\t{vetting.MODEL}" in archive.usage_file.read_text()  # it still cost something
     retry = FakeClient()
     vet(archive, retry)
     assert {p for p, _ in retry.asked} == {"B1-S1-P1"}
@@ -174,13 +175,13 @@ def test_a_page_the_model_declines_is_left_to_the_curator(archive: Paths) -> Non
     blocked = anthropic.BadRequestError(
         "Output blocked by content filtering policy", body=None,
         response=httpx.Response(400, request=httpx.Request("POST", "https://example.com")))
-    report = vet(archive, FakeClient({("B1-S1-P1", OPUS): "refusal", ("B1-S2-P1", OPUS): blocked}))
+    report = vet(archive, FakeClient({("B1-S1-P1", FIRST): "refusal", ("B1-S2-P1", FIRST): blocked}))
     assert report.vetted == {"B1-S1-P1": "unsure", "B1-S2-P1": "unsure"}
     assert not report.failed
 
 
 def test_a_cut_short_answer_is_a_failure(archive: Paths) -> None:
-    report = vet(archive, FakeClient({("B1-S1-P1", OPUS): "max_tokens"}))
+    report = vet(archive, FakeClient({("B1-S1-P1", FIRST): "max_tokens"}))
     assert list(report.failed) == ["B1-S1-P1"]
 
 

@@ -141,11 +141,11 @@ The curator's own words on what may be shown to strangers and what may not, in `
 _Avoid_: Policy, guidelines
 
 **Vetting**:
-Deciding whether a page may go on the public site. Two models read it separately against the public rules; each gives a verdict, a reason, and the questionable passages. Not screening, which happens before transcription and only looks for blank and incidental sides.
+Deciding whether a page may go on the public site. Claude reads it twice, separately, against the public rules; each reading gives a verdict, a reason, what the curator should decide, and the questionable passages. Not screening, which happens before transcription and only looks for blank and incidental sides.
 _Avoid_: Screening, moderation, review
 
 **Verdict**:
-The outcome of vetting: `public`, `held back`, or `unsure`. Anything the two models don't agree on is unsure and waits for the curator, except an incidental page, which is then held back. A page with no verdict, or one changed since, is private.
+The outcome of vetting: `public`, `held back`, or `unsure`. Anything the two readings don't agree on is unsure and waits for the curator, except an incidental page, which is then held back. A page with no verdict, or one changed since, is private.
 _Avoid_: Rating, status
 
 ### Sharing

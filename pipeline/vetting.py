@@ -1,8 +1,8 @@
 """Vetting: whether each page may go on the public site.
 
-Two models read each page separately against the curator's rules
-(`public-rules.md` in the data folder) and say public, held back or unsure. A
-page is public, or held back, only when both say so; anything else is unsure,
+Claude reads each page twice, separately, against the curator's rules
+(`public-rules.md` in the data folder), and says public, held back or unsure. A
+page is public, or held back, only when both readings say so; anything else is unsure,
 and waits for the curator.
 
 Results are in `vetting/<bundle>.json` in the data folder. Each carries a
@@ -34,8 +34,14 @@ from pipeline.transcription import is_readable, split
 
 Verdict = Literal["public", "held back", "unsure"]
 
-# Two different models, so that one's blind spot isn't repeated by the other.
-MODELS = ("claude-opus-5-5", "claude-sonnet-5-5")
+MODEL = "claude-sonnet-5-5"
+# What each reading is told beyond the prompt. The second works differently, so
+# that it doesn't just repeat what the first missed.
+READINGS = (
+    "",
+    "\n\nBe the careful second reader: go through the held-back rules one at a time "
+    "and look for anything on the page that breaks each, before you decide.",
+)
 EFFORT = "low"
 SCAN_LONG_EDGE = 1568
 WORKERS = 16
@@ -80,6 +86,10 @@ Craigslist's.
 Give:
 - reason: one short, plain sentence saying why. For "held back" or "unsure", \
 name the rule or the doubt.
+- check: for "unsure" or "held back", one short question that tells the person \
+reviewing the page what to look at and decide, specific enough to answer without \
+rereading the rules, e.g. "Is the Ellen who lost her job a private person, or the \
+author he quotes?" Empty for "public".
 - passages: for "held back" or "unsure", the words that raise the question, \
 copied exactly from the text, line breaks and marks included. Give the shortest \
 passage that shows each problem, and every separate problem. If the problem is \
@@ -97,6 +107,7 @@ class VettingError(Exception):
 
 class Pass(BaseModel):
     reason: str
+    check: str = Field(description="What the reviewer should decide; empty if public")
     passages: list[str] = Field(description="Exact words from the page; empty if public")
     verdict: Verdict
 
@@ -138,6 +149,11 @@ def instructions(rules_file: Path, person: Person) -> str:
     return SYSTEM_PROMPT.format(name=person.full_name, rules=rules)
 
 
+def rules_fingerprint(system: str) -> str:
+    """Changes when the rules, the prompt, the model or the readings do."""
+    return _hash("\n".join((MODEL, system, *READINGS)))
+
+
 def load_page(md: Path, scans: Path) -> Page | None:
     """The page to vet, or None if it is withheld, so never shown to anyone."""
     fm, text = split(md.read_text())
@@ -166,7 +182,7 @@ def combine(passes: list[Pass], incidental: bool = False) -> Verdict:
     A doubtful incidental page is held back: nothing of the subject's is on it,
     so it isn't worth the curator's time."""
     verdicts = {"unsure" if p.verdict == "public" and p.passages else p.verdict for p in passes}
-    agreed = verdicts.pop() if len(passes) == len(MODELS) and len(verdicts) == 1 else "unsure"
+    agreed = verdicts.pop() if len(passes) == len(READINGS) and len(verdicts) == 1 else "unsure"
     return "held back" if agreed == "unsure" and incidental else agreed
 
 
@@ -186,12 +202,12 @@ def save_results(folder: Path, bundle: str, results: dict[str, dict]) -> None:
 def verdict(page: Page, result: dict | None, system: str) -> Verdict | None:
     """The page's verdict, or None if it has none that still counts. Only
     "public" means it may be shown."""
-    if not result or result["page"] != page.fingerprint() or result["rules"] != _hash(system):
+    if not result or result["page"] != page.fingerprint() or result["rules"] != rules_fingerprint(system):
         return None
     return result["verdict"]
 
 
-def ask(client: anthropic.Anthropic, model: str, system: str, page: Page) -> tuple[Pass, usage.Call | None]:
+def ask(client: anthropic.Anthropic, system: str, page: Page) -> tuple[Pass, usage.Call | None]:
     content: list[dict] = []
     if page.scan:
         img = images.fit(images.rotate_clockwise(images.load(page.scan), page.rotation),
@@ -202,10 +218,10 @@ def ask(client: anthropic.Anthropic, model: str, system: str, page: Page) -> tup
     content.append({"type": "text", "text": page.prompt()})
     # Asking again would only be declined again, so these are for the curator.
     declined = Pass(verdict="unsure", reason="The model declined to answer about this page.",
-                    passages=[])
+                    check="Does anything on this page break a rule?", passages=[])
     try:
         response = client.messages.parse(
-            model=model,
+            model=MODEL,
             max_tokens=8000,
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": content}],
@@ -260,9 +276,9 @@ def run(
 
     def vet(page: Page) -> tuple[list[Pass], list[usage.Call], str | None]:
         passes, calls = [], []
-        for model in MODELS:
+        for extra in READINGS:
             try:
-                answer, call = ask(client, model, system, page)
+                answer, call = ask(client, system + extra, page)
             except (anthropic.APIError, VettingError, OSError, ValueError) as e:
                 return passes, calls, str(e)
             passes.append(answer)
@@ -284,9 +300,9 @@ def run(
                 report.vetted[page.id] = combine(passes, page.kind == "incidental")
                 results[page.bundle][page.id] = {
                     "verdict": report.vetted[page.id],
-                    "passes": [{"model": m, **p.model_dump()} for m, p in zip(MODELS, passes)],
+                    "passes": [p.model_dump() for p in passes],
                     "page": page.fingerprint(),
-                    "rules": _hash(system),
+                    "rules": rules_fingerprint(system),
                 }
                 save_results(paths.vetting, page.bundle, results[page.bundle])
             progress(done, len(todo))
