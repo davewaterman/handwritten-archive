@@ -1,14 +1,16 @@
 """Vetting: whether each page may go on the public site.
 
-Claude reads each page twice, separately, against the curator's rules
-(`public-rules.md` in the data folder), and says public, held back or unsure. A
-page is public, or held back, only when both readings say so; anything else is unsure,
-and waits for the curator.
+Claude reads each page against the curator's rules (`public-rules.md` in the
+data folder) and says public, held back or unsure. Unsure pages wait for the
+curator.
 
 Results are in `vetting/<bundle>.json` in the data folder. Each carries a
 fingerprint of the page and of the instructions it was vetted under. If either
 has changed since, the result no longer counts, and a page with no result that
 counts is private: ask `verdict`, which never says "public" otherwise.
+
+The curator's own decisions are in `public-decisions.yaml`, page ID to verdict,
+and come before any result. They settle that page only.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 from typing import Literal
 
 import anthropic
+import yaml
 from pydantic import BaseModel, Field
 
 from pipeline import images, usage
@@ -35,13 +38,6 @@ from pipeline.transcription import is_readable, split
 Verdict = Literal["public", "held back", "unsure"]
 
 MODEL = "claude-sonnet-5-5"
-# What each reading is told beyond the prompt. The second works differently, so
-# that it doesn't just repeat what the first missed.
-READINGS = (
-    "",
-    "\n\nBe the careful second reader: go through the held-back rules one at a time "
-    "and look for anything on the page that breaks each, before you decide.",
-)
 EFFORT = "low"
 SCAN_LONG_EDGE = 1568
 WORKERS = 16
@@ -52,7 +48,8 @@ SYSTEM_PROMPT = """\
 A family is putting the papers of {name} on a public website, as a memorial. \
 Some pages are too private to publish. You read one page and decide whether \
 strangers may see it, by the family's rules below. Each page is published or \
-kept back as a whole.
+kept back as a whole. Go through the held-back rules one at a time and look for \
+anything on the page that breaks each, before you decide.
 
 Verdicts:
 - "public": nothing on the page breaks a rule.
@@ -105,7 +102,7 @@ class VettingError(Exception):
     pass
 
 
-class Pass(BaseModel):
+class Answer(BaseModel):
     reason: str
     check: str = Field(description="What the reviewer should decide; empty if public")
     passages: list[str] = Field(description="Exact words from the page; empty if public")
@@ -131,7 +128,7 @@ class Page:
                 f"{self.text.strip()}\n</page>")
 
     def fingerprint(self) -> str:
-        """Changes when anything the models were shown does. A scan counts by its
+        """Changes when anything the model was shown does. A scan counts by its
         size in bytes, which a rescan changes, so checking doesn't read them all."""
         size = self.scan.stat().st_size if self.scan and self.scan.exists() else None
         return _hash(f"{self.prompt()}\n{self.rotation if self.scan else 0} {size}")
@@ -150,8 +147,8 @@ def instructions(rules_file: Path, person: Person) -> str:
 
 
 def rules_fingerprint(system: str) -> str:
-    """Changes when the rules, the prompt, the model or the readings do."""
-    return _hash("\n".join((MODEL, system, *READINGS)))
+    """Changes when the rules, the prompt or the model do."""
+    return _hash(f"{MODEL}\n{system}")
 
 
 def load_page(md: Path, scans: Path) -> Page | None:
@@ -175,15 +172,28 @@ def load_pages(paths: Paths, bundles: Iterable[str]) -> list[Page]:
     return [p for f in files if (p := load_page(f, paths.scans))]
 
 
-def combine(passes: list[Pass], incidental: bool = False) -> Verdict:
-    """Public or held back only if every pass says so. A pass that quotes
-    something from a page it calls public has a doubt it isn't admitting.
+def settle(answer: Answer, incidental: bool = False) -> Verdict:
+    """The verdict to record. Quoting something from a page called public is a
+    doubt left unsaid, so that is unsure.
 
     A doubtful incidental page is held back: nothing of the subject's is on it,
     so it isn't worth the curator's time."""
-    verdicts = {"unsure" if p.verdict == "public" and p.passages else p.verdict for p in passes}
-    agreed = verdicts.pop() if len(passes) == len(READINGS) and len(verdicts) == 1 else "unsure"
-    return "held back" if agreed == "unsure" and incidental else agreed
+    doubtful = answer.verdict == "unsure" or (answer.verdict == "public" and answer.passages)
+    if not doubtful:
+        return answer.verdict
+    return "held back" if incidental else "unsure"
+
+
+def load_decisions(file: Path) -> dict[str, dict]:
+    """The curator's decisions: page ID to `verdict` ("public" or "held back")
+    and, for a public one, the `page` fingerprint it was decided on."""
+    decisions = (yaml.safe_load(file.read_text()) or {}) if file.exists() else {}
+    for pid, d in decisions.items():
+        if d.get("verdict") not in ("public", "held back"):
+            raise VettingError(f"{file.name}: {pid} must be public or held back")
+        if d["verdict"] == "public" and not d.get("page"):
+            raise VettingError(f"{file.name}: {pid} is public but doesn't say for which text")
+    return decisions
 
 
 def load_results(folder: Path, bundle: str) -> dict[str, dict]:
@@ -199,15 +209,24 @@ def save_results(folder: Path, bundle: str, results: dict[str, dict]) -> None:
     tmp.replace(folder / f"{bundle}.json")
 
 
-def verdict(page: Page, result: dict | None, system: str) -> Verdict | None:
+def verdict(page: Page, result: dict | None, system: str,
+            decision: dict | None = None) -> Verdict | None:
     """The page's verdict, or None if it has none that still counts. Only
-    "public" means it may be shown."""
-    if not result or result["page"] != page.fingerprint() or result["rules"] != rules_fingerprint(system):
+    "public" means it may be shown.
+
+    A decision to hold a page back lasts. One to publish it lasts until the page
+    changes."""
+    if decision and decision["verdict"] == "held back":
+        return "held back"
+    fingerprint = page.fingerprint()
+    if decision and decision["page"] == fingerprint:
+        return "public"
+    if not result or result["page"] != fingerprint or result["rules"] != rules_fingerprint(system):
         return None
     return result["verdict"]
 
 
-def ask(client: anthropic.Anthropic, system: str, page: Page) -> tuple[Pass, usage.Call | None]:
+def ask(client: anthropic.Anthropic, system: str, page: Page) -> tuple[Answer, usage.Call | None]:
     content: list[dict] = []
     if page.scan:
         img = images.fit(images.rotate_clockwise(images.load(page.scan), page.rotation),
@@ -217,8 +236,8 @@ def ask(client: anthropic.Anthropic, system: str, page: Page) -> tuple[Pass, usa
             "data": base64.standard_b64encode(images.to_jpeg(img)).decode("ascii")}})
     content.append({"type": "text", "text": page.prompt()})
     # Asking again would only be declined again, so these are for the curator.
-    declined = Pass(verdict="unsure", reason="The model declined to answer about this page.",
-                    check="Does anything on this page break a rule?", passages=[])
+    declined = Answer(verdict="unsure", reason="The model declined to answer about this page.",
+                      check="Does anything on this page break a rule?", passages=[])
     try:
         response = client.messages.parse(
             model=MODEL,
@@ -226,7 +245,7 @@ def ask(client: anthropic.Anthropic, system: str, page: Page) -> tuple[Pass, usa
             system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": content}],
             output_config={"effort": EFFORT},
-            output_format=Pass,
+            output_format=Answer,
         )
     except anthropic.BadRequestError as e:
         if "content filtering" in str(e):  # e.g. quoting song lyrics
@@ -264,8 +283,10 @@ def run(
     pages = load_pages(paths, bundles)
     if unknown := set(only or []) - {p.id for p in pages}:
         raise VettingError(f"no such page to vet: {', '.join(sorted(unknown))}")
+    decisions = load_decisions(paths.decisions_file)
     results = {b: load_results(paths.vetting, b) for b in bundles}
-    waiting = [p for p in pages if verdict(p, results[p.bundle].get(p.id), system) is None]
+    waiting = [p for p in pages if verdict(
+        p, results[p.bundle].get(p.id), system, decisions.get(p.id)) is None]
     todo = [p for p in waiting if not only or p.id in only]
     if sample is not None and sample < len(todo):
         todo = random.sample(todo, sample)
@@ -274,33 +295,28 @@ def run(
         return report
     client = client or anthropic.Anthropic()
 
-    def vet(page: Page) -> tuple[list[Pass], list[usage.Call], str | None]:
-        passes, calls = [], []
-        for extra in READINGS:
-            try:
-                answer, call = ask(client, system + extra, page)
-            except (anthropic.APIError, VettingError, OSError, ValueError) as e:
-                return passes, calls, str(e)
-            passes.append(answer)
-            if call:
-                calls.append(call)
-        return passes, calls, None
+    def vet(page: Page) -> tuple[Answer | None, usage.Call | None, str | None]:
+        try:
+            return *ask(client, system, page), None
+        except (anthropic.APIError, VettingError, OSError, ValueError) as e:
+            return None, None, str(e)
 
     pool = ThreadPoolExecutor(WORKERS)
     try:
         jobs = {pool.submit(vet, p): p for p in todo}
         for done, job in enumerate(as_completed(jobs), 1):
             page = jobs[job]
-            passes, calls, error = job.result()
-            usage.append(paths.usage_file, page.id, calls)
-            report.cost += sum(c.cost or 0 for c in calls)
-            if error:
+            answer, call, error = job.result()
+            if call:
+                usage.append(paths.usage_file, page.id, [call])
+                report.cost += call.cost or 0
+            if answer is None:
                 report.failed[page.id] = error
             else:
-                report.vetted[page.id] = combine(passes, page.kind == "incidental")
+                report.vetted[page.id] = settle(answer, page.kind == "incidental")
                 results[page.bundle][page.id] = {
+                    **answer.model_dump(),
                     "verdict": report.vetted[page.id],
-                    "passes": [p.model_dump() for p in passes],
                     "page": page.fingerprint(),
                     "rules": rules_fingerprint(system),
                 }

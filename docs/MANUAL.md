@@ -166,9 +166,15 @@ It prints how many came out public, held back and unsure, and what the rest woul
 uv run archive vet
 ```
 
-Claude reads every page twice, the second time rule by rule and without seeing the first answer. If the two disagree, or either has a doubt, the page is **unsure** and waits for you (an incidental page is held back instead). Each result gives the reason, the question for you to decide, and the questionable words. Withheld pages are never sent.
+Claude checks every page against each rule. If it has a doubt, the page is **unsure** and waits for you (an incidental page is held back instead). Each result gives the reason, the question for you to decide, and the questionable words. Withheld pages are never sent.
 
-It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs a little under a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
+It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs about half a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
+
+To hold one page back yourself, add it to `data/public-decisions.yaml`. It settles that page only and isn't treated as a rule:
+
+```yaml
+B3-S17-P1: {verdict: held back, why: "could hurt someone"}
+```
 
 ---
 
