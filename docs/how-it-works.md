@@ -15,6 +15,9 @@ Data folder (a private git repo)
   initials.yaml                     initials for each private person in the public version
   names-found/B3.json               names and contact details found on each page
   publish.yaml                      which Railway project to publish to
+  public-rules.md                   what strangers may see, in the curator's words
+  public-decisions.yaml             the curator's own verdicts on single pages
+  vetting/B3.json                   each page's verdict, with reasons and quotes
   transcriptions/B3/B3-S17-P1.md    one file per page: YAML frontmatter and text
 
 Files folder (on a drive, backed up)

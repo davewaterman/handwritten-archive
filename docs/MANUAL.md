@@ -150,6 +150,70 @@ Open its transcription, `data/transcriptions/B3/B3-S17-P2.md`, and add `withheld
 
 ---
 
+## The public site
+
+### Vet the pages
+
+Decides which pages strangers may see. First write what may be public and what may not, in your own words, in `data/public-rules.md`: the topics, the people to protect, what to do with other people's work. Then try it on a few:
+
+```
+uv run archive vet --sample 60
+```
+
+It prints how many came out public, held back and unsure, and what the rest would cost. Read some results in `data/vetting/`, adjust the rules, and try again. When they look right, run it on everything:
+
+```
+uv run archive vet
+```
+
+Claude checks every page against each rule. If it has a doubt, the page is **unsure** and waits for you (an incidental page is held back instead). Each result gives the reason, the question for you to decide, and the questionable words. Withheld pages are never sent.
+
+It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs about half a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
+
+To hold one page back yourself, add it to `data/public-decisions.yaml`. It settles that page only and isn't treated as a rule:
+
+```yaml
+B3-S17-P1: {verdict: held back, why: "could hurt someone"}
+```
+
+### List the people
+
+```
+uv run archive initials
+```
+
+Two models read every page for names and contact details (about $10 and fifteen minutes for 2,700 pages), then drafts `data/initials.yaml`. Give it bundle names, like `B3`, to read only those and stop before drafting. The list looks like this, with the people on the most pages first:
+
+```yaml
+people:
+- name: Edith Ashby
+  initials: EA
+  also: [Edith, Edie]
+- name: Otto
+  initials: null
+public:
+- Johnny Cash
+```
+
+- Fill in `initials` where it is `null` and you know them. Until you do, the first letter is used.
+- `also` is every way the person is written. If two entries are the same person, merge them by moving the names into one `also`.
+- `only_on` lists the pages where a name counts as theirs, for a name that is also a word or a place ("Will", "Rosa") or is shared with someone else. On any other page it is left alone.
+- Names under `public` are left as they are. Move one into `people` to have it replaced.
+
+Run it again after correcting or adding pages. It reads only those, and adds new names without changing anything you edited.
+
+### Make the public text
+
+```
+uv run archive redact
+```
+
+Rebuilds `redacted/` in your files folder from the transcriptions and the list: each page's public text, and the bundles' public titles. It takes seconds and uses no model. Each page's frontmatter says whether anything was replaced (`redacted`) and whether its scan may be shown (`show_scan`). A scan is left off if its page was redacted, or if the page is only described and not transcribed, since its scan may name people the text doesn't.
+
+A page that has changed since it was read for names, or has a name missing from the list, gets no public text. The command lists those pages.
+
+---
+
 ## The Drive copy
 
 The family's shared folder: a web copy and the transcription of every page, in a folder per bundle, and `<name> - All Writings.pdf` with all the text in one searchable document.
@@ -257,45 +321,3 @@ railway up --service site --ci
 ```
 
 The first time, link the folder to the Railway project with `railway link`. Only the code is uploaded: the writings reach the site through `archive site --publish`.
-
----
-
-## The public version
-
-Text for a public version of the site, with every private person's name as initials and contact details removed. Nothing here publishes anything, and nothing decides whether a page may be public: that is separate.
-
-### List the people
-
-```
-uv run archive initials
-```
-
-Two models read every page for names and contact details (about $10 and fifteen minutes for 2,700 pages), then drafts `data/initials.yaml`. Give it bundle names, like `B3`, to read only those and stop before drafting. The list looks like this, with the people on the most pages first:
-
-```yaml
-people:
-- name: Edith Ashby
-  initials: EA
-  also: [Edith, Edie]
-- name: Otto
-  initials: null
-public:
-- Johnny Cash
-```
-
-- Fill in `initials` where it is `null` and you know them. Until you do, the first letter is used.
-- `also` is every way the person is written. If two entries are the same person, merge them by moving the names into one `also`.
-- `only_on` lists the pages where a name counts as theirs, for a name that is also a word or a place ("Will", "Rosa") or is shared with someone else. On any other page it is left alone.
-- Names under `public` are left as they are. Move one into `people` to have it replaced.
-
-Run it again after correcting or adding pages. It reads only those, and adds new names without changing anything you edited.
-
-### Make the public text
-
-```
-uv run archive redact
-```
-
-Rebuilds `redacted/` in your files folder from the transcriptions and the list: each page's public text, and the bundles' public titles. It takes seconds and uses no model. Each page's frontmatter says whether anything was replaced (`redacted`) and whether its scan may be shown (`show_scan`). A scan is left off if its page was redacted, or if the page is only described and not transcribed, since its scan may name people the text doesn't.
-
-A page that has changed since it was read for names, or has a name missing from the list, gets no public text. The command lists those pages.

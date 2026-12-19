@@ -134,22 +134,34 @@ _Avoid_: Searchable page, kept page, visible page
 A page the curator has removed after the fact, such as one showing a bank account number. It leaves the site, search, the guide, and the Drive copy, image and text both; its master is kept. The one exception to nothing being hidden.
 _Avoid_: Hidden, private, sensitive page, redacted
 
-### The public version
+### The public site
+
+**Public rules**:
+The curator's own words on what may be shown to strangers and what may not, in `data/public-rules.md`.
+_Avoid_: Policy, guidelines
+
+**Vetting**:
+Deciding whether a page may go on the public site. Claude reads it against the public rules and gives a verdict, a reason, what the curator should decide, and the questionable passages. Not screening, which happens before transcription and only looks for blank and incidental sides.
+_Avoid_: Screening, moderation, review
+
+**Verdict**:
+The outcome of vetting: `public`, `held back`, or `unsure`. A doubtful page is unsure and waits for the curator, except an incidental page, which is held back. The curator's own decision on a page comes first. A page with no verdict, or one changed since, is private.
+_Avoid_: Rating, status
 
 **Public text**:
 A page's transcription with each private person's name as initials and contact details removed. Made from the transcription by rule, never edited.
 _Avoid_: Redacted copy, sanitised text
 
 **Initials list**:
-The private people named in the writings, every way each is written, and the one set of initials that stands for them everywhere in the public version. Kept with the private data in `data/initials.yaml`.
+The private people named in the writings, every way each is written, and the one set of initials that stands for them everywhere on the public site. Kept with the private data in `data/initials.yaml`.
 _Avoid_: Name map, alias file
 
 **Public figure**:
-Someone known to the public at large, who keeps their name in the public version.
+Someone known to the public at large, who keeps their name on the public site.
 _Avoid_: Celebrity
 
 **Redacted page**:
-A page whose public text differs from its transcription. Its scan is never shown in the public version.
+A page whose public text differs from its transcription. Its scan is never shown on the public site.
 _Avoid_: Withheld page (that one is removed altogether)
 
 ### Sharing
