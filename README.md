@@ -104,7 +104,7 @@ The pages it reads are listed under each answer, so anyone can check it against 
 
 | | |
 | --- | --- |
-| `pipeline/` | ingest, scan check, screening, transcription, overview, index build |
+| `pipeline/` | ingest, scan check, screening, transcription, overview, vetting, index build |
 | `web/` | the site, search, the guide, invite links |
 | `sample/` | the invented archive |
 | `tests/` | the tests, which need no data, scans or API key |

@@ -359,6 +359,38 @@ def cmd_site(args: argparse.Namespace, paths: Paths) -> int:
     return 0
 
 
+def cmd_vet(args: argparse.Namespace, paths: Paths) -> int:
+    from pipeline.vetting import VettingError, run
+
+    chosen = args.bundles or [
+        b for b, d in bundles_file.load(paths.bundles_file).items() if not (d or {}).get("sample")]
+
+    def progress(done: int, total: int) -> None:
+        if done % 50 == 0 or done == total:
+            print(f"{done} of {total} pages", flush=True)
+
+    try:
+        report = run(paths, chosen, person.load(paths.person_file), only=args.page,
+                     sample=args.sample, progress=progress)
+    except VettingError as e:
+        print(f"vet: {e}", file=sys.stderr)
+        return 1
+    n = len(report.vetted)
+    if n:
+        counts = Counter(report.vetted.values())
+        print(f"Vetted {n}: {counts['public']} public, {counts['held back']} held back, "
+              f"{counts['unsure']} unsure. Cost ${report.cost:.2f}.")
+    for pid, why in report.failed.items():
+        print(f"{pid} failed, so it stays private: {why}", file=sys.stderr)
+    if not report.remaining:
+        print("Every page has an up-to-date result.")
+    else:
+        print(f"{report.remaining} pages have no up-to-date result, so they are private."
+              + (f" Vetting them would cost about ${report.cost / n * report.remaining:.2f}."
+                 if n else ""))
+    return 1 if report.failed else 0
+
+
 def cmd_sample(args: argparse.Namespace, paths: Paths) -> int:
     import os
     import secrets
@@ -454,6 +486,14 @@ def main(argv: list[str] | None = None) -> int:
     w = sub.add_parser("site", help="Build the site's index and web copies")
     w.add_argument("--publish", action="store_true", help="Then upload what changed to the live site")
 
+    v = sub.add_parser("vet", help="Decide which pages may go on the public site")
+    v.add_argument("bundles", nargs="*", metavar="BUNDLE",
+                   help="Only these bundles (default: every real bundle)")
+    some = v.add_mutually_exclusive_group()
+    some.add_argument("--page", action="append", help="Only this page ID (repeatable)")
+    some.add_argument("--sample", type=int, metavar="N",
+                      help="Only N pages picked at random, to see results and the cost of the rest")
+
     e = sub.add_parser("sample", help="Run the site on this machine with an invented archive")
     e.add_argument("--port", type=int, default=8000)
 
@@ -489,6 +529,8 @@ def run(args: argparse.Namespace, paths: Paths) -> int:
         return cmd_context(args, paths)
     if args.command == "drive":
         return cmd_drive(args, paths)
+    if args.command == "vet":
+        return cmd_vet(args, paths)
     if args.command == "site":
         return cmd_site(args, paths)
     if args.command == "title":
