@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -28,18 +29,19 @@ from pathlib import Path
 import yaml
 
 from pipeline import bundles as bundles_file
-from pipeline import vetting
+from pipeline import public_overview, vetting
 from pipeline.config import Paths
 from pipeline.ids import PageId, bundle_number, is_sample
 from pipeline.initials import InitialsError, People, is_kin, load_found
 from pipeline.person import Person
 from pipeline.person import load as load_person
+from pipeline.publish import PHOTO
 from pipeline.redact import DESCRIBED_KINDS, Redactor
 from pipeline.site import (DB_NAME, EMBED_CACHE, Embed, SiteError, SitePage, SiteReport,
                            web_image, write_index)
 from pipeline.transcription import LABEL_JOIN, split
 
-META = {"person", "maker"}  # all the public index may say besides its pages
+META = {"person", "maker", "overview", "context"}  # all the public index may say besides its pages
 
 
 @dataclass
@@ -49,6 +51,7 @@ class PublicReport(SiteReport):
     redacted: int = 0
     scans: int = 0
     untitled: list[str] = field(default_factory=list)
+    waiting: list[str] = field(default_factory=list)  # texts not approved as they are now
 
 
 def _real_bundles(paths: Paths) -> list[str]:
@@ -121,6 +124,13 @@ def build(paths: Paths, out: Path, embed: Embed | None = None) -> PublicReport:
     meta = {"person": person.to_json()}
     if maker:
         meta["maker"] = json.dumps(maker, ensure_ascii=False)
+    texts, report.waiting = public_overview.approved(paths)
+    meta |= texts
+    photo = paths.site / PHOTO
+    if photo.exists():
+        shutil.copy2(photo, out / PHOTO)
+    else:
+        (out / PHOTO).unlink(missing_ok=True)
     write_index(out, meta, list(titles.items()), pages, paths.site.parent / EMBED_CACHE, embed, report)
     report.total_bytes = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     return report
@@ -204,6 +214,14 @@ def check(paths: Paths, out: Path) -> list[str]:
         meta = dict(db.execute("SELECT key, value FROM meta").fetchall())
         wrong += [f"the index has {key}, which isn't for the public" for key in sorted(set(meta) - META)]
         words("the subject's details", meta.get("person"))
+        texts, _ = public_overview.approved(paths)
+        for key in ("overview", "context"):
+            if key in meta:
+                words(f"the {key}", meta[key])
+                if meta[key] != texts.get(key):
+                    wrong.append(f"the {key}: isn't the text you approved")
+                if public_overview.LABEL_RE.search(meta[key]):
+                    wrong.append(f"the {key}: uses a label")
         with_scan = set()
         shown = set()
         for p in db.execute("SELECT * FROM pages"):
@@ -223,6 +241,9 @@ def check(paths: Paths, out: Path) -> list[str]:
                 if p["text"].strip() != original.strip() or fm.get("kind") in DESCRIBED_KINDS \
                         or fm.get("incidental"):
                     wrong.append(f"{pid}: has a scan that shows more than its text")
+        if "overview" in meta or "context" in meta:
+            wrong += [f"{pid}: is cited in the overview or background, but isn't a public page"
+                      for pid in sorted(public_overview.cited(paths) - shown)]
         for table, column in (("page_search", "id"), ("passages", "page")):
             for row in db.execute(f"SELECT {column} AS pid, text FROM {table}"):
                 if row["pid"] not in shown:

@@ -29,7 +29,7 @@
 <article class="card">
 <h3>{{ t.title }}</h3>
 <p class="read">{{ t.text }}</p>
-{% if t.questions %}<div class="questions">{% for q in t.questions %}<a class="btn" data-variant="outline" data-size="sm" href="{{ ask_link(q) }}">{{ q }}</a>{% endfor %}</div>{% endif %}
+{% if t.questions and not public %}<div class="questions">{% for q in t.questions %}<a class="btn" data-variant="outline" data-size="sm" href="{{ ask_link(q) }}">{{ q }}</a>{% endfor %}</div>{% endif %}
 {% if t.bundles %}<p class="meta">Most in {% for b in t.bundles %}<a href="/b/{{ b }}">{{ b|bundle_name }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
 </article>
 </div>

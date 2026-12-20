@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from pipeline import cli, public, site, vetting
+from pipeline import cli, overview, public, public_overview, site, vetting
 from pipeline import publish as publisher
 from pipeline.initials import BundleFound, make_page
 from pipeline.transcription import split
@@ -159,7 +159,10 @@ def test_the_family_site_does_not_count_the_public_files(built):
     ("INSERT INTO page_search VALUES ('B1-S2-P1', 'x', '')", "page_search but isn't a page"),
     ("UPDATE bundles SET title = 'About edith' WHERE id = 'B1'", "private name edith"),
     ("INSERT INTO bundles VALUES ('B3', 9, 'x')", "no public page"),
-    ("INSERT INTO meta VALUES ('context', 'x')", "isn't for the public"),
+    ("INSERT INTO meta VALUES ('context', 'Edith is his sister')", "isn't the text you approved"),
+    ("INSERT INTO meta VALUES ('context', 'Edith is his sister')", "the context: has the private name Edith"),
+    ("INSERT INTO meta VALUES ('overview', '{}')", "isn't the text you approved"),
+    ("INSERT INTO meta VALUES ('notes', 'x')", "isn't for the public"),
 ])
 def test_the_check_finds_what_should_not_be_there(built, sql, complaint):
     change(built, sql)
@@ -191,6 +194,112 @@ def test_nothing_is_published_while_the_check_complains(built, monkeypatch, caps
     monkeypatch.setattr(public, "check", lambda *a: ["B1-S1-P1: has an email address"])
     assert cli.cmd_public(args, built) == 1 and len(sent) == 1
     assert "can't be published" in capsys.readouterr().err
+
+
+# The overview and the guide's background
+
+OVERVIEW = '''## Intro
+
+Walter watched the river. [B1-S1-P1]
+
+## Birds
+
+He wrote about herons. [B1-S1-P1]
+
+Questions:
+- What did he write about herons?
+
+Most in: Bundle 1, Bundle 3
+'''
+
+
+@pytest.fixture
+def written(archive):
+    archive.data.joinpath("public-overview.md").write_text(OVERVIEW)
+    archive.data.joinpath("public-context.md").write_text("- He liked herons. [B1-S1-P1]\n")
+    archive.site.mkdir(parents=True, exist_ok=True)
+    (archive.site / "photo.webp").write_bytes(b"photo")
+    archive.overview_file.write_text("## Intro\n\nThe family's own words.\n")
+    return archive
+
+
+def test_the_texts_wait_for_the_curator_and_again_when_they_change(written):
+    report = public.build(written, written.public_site)
+    assert report.waiting == ["overview", "context"] and "Birds" not in visitor(written, PREVIEW).get("/").text
+
+    public_overview.approve(written)
+    assert public.build(written, written.public_site).waiting == []
+    assert public.check(written, written.public_site) == []
+    assert dict(rows(written, "SELECT key, value FROM meta"))["context"] == "- He liked herons."
+
+    written.data.joinpath("public-context.md").write_text("- He liked Edith. [B1-S1-P1]\n")
+    assert any("isn't the text you approved" in w for w in public.check(written, written.public_site))
+    assert public.build(written, written.public_site).waiting == ["context"]
+
+
+def test_the_homepage_has_the_topics_the_photo_and_no_family(written):
+    public_overview.approve(written)
+    public.build(written, written.public_site)
+    c = visitor(written, PREVIEW)
+    home = c.get("/").text
+    assert "Walter watched the river." in home and "He wrote about herons." in home and "B1-S1-P1" not in home
+    assert 'href="/b/B1"' in home and 'href="/b/B3"' not in home
+    assert "family" not in home.lower() and "/ask" not in home
+    assert c.get("/photo.webp").content == b"photo"
+
+
+@pytest.mark.parametrize("text, complaint", [
+    ("He missed Edith. [B1-S1-P1]", "private name Edith"),
+    ("He missed person A. [B1-S1-P1]", "uses a label"),
+    (f"He played. [{HELD}]", f"{HELD}: is cited"),
+])
+def test_an_approved_text_is_still_checked(written, text, complaint):
+    written.data.joinpath("public-overview.md").write_text(f"## Intro\n\n{text}\n")
+    public_overview.approve(written)
+    public.build(written, written.public_site)
+    assert any(complaint in w for w in public.check(written, written.public_site))
+
+
+def test_the_overview_is_written_from_public_pages_only(written):
+    prompts = []
+
+    def parse(*, model, max_tokens, messages, output_format):
+        prompts.append(messages[0]["content"])
+        answer = {
+            "BundleMap": lambda: overview.BundleMap(summary="Notes.", people=[], themes=[
+                overview.MapTheme(name="Herons", summary="Birds.", pages=["B1-S1-P1", HELD])]),
+            "Proposal": lambda: overview.Proposal(topics=[
+                overview.ProposedTopic(name="Birds", about="Herons.", themes=["B1.1"])]),
+            "PublicDraft": lambda: public_overview.PublicDraft(
+                intro=["He watched. [B1-S1-P1]"], background="- He watched. [B1-S1-P1]",
+                cards=[overview.Card(topic="Birds", text="Herons. [B1-S1-P1]", questions=["Which?"])]),
+        }[output_format.__name__]()
+        return SimpleNamespace(parsed_output=answer, stop_reason="end_turn", model=model, usage=SimpleNamespace(
+            input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0))
+
+    for name in ("public-overview.md", "public-context.md"):
+        written.data.joinpath(name).unlink()
+    overview.save_topics(overview.Files(written.data), [{"name": "Birds", "about": "Edith's herons."}], True)
+    public.build(written, written.public_site)
+    client = SimpleNamespace(messages=SimpleNamespace(parse=parse))
+    said = []
+    assert public_overview.run(written, WALTER, client, said.append) == 0
+
+    sent = "\n".join(prompts)
+    for private in (SECRET_WORD, "Edith wrote", "Edith's", "his sister.", "family's own words", "e@ash.by", HELD):
+        assert private not in sent, private
+    assert "- Birds" in sent and "[person A] wrote from [email removed]" in sent
+    assert not any("isn't a public page" in s or "label" in s for s in said)
+    public_overview.approve(written)
+    public.build(written, written.public_site)
+    assert public.check(written, written.public_site) == []
+
+    # Nothing has changed, so only the writing is asked for again, and hand edits are kept.
+    file = written.data / "public-overview.md"
+    file.write_text(file.read_text().replace("He watched.", "He sat and watched."))
+    prompts.clear()
+    public_overview.run(written, WALTER, client, said.append)
+    assert len(prompts) == 1 and "He sat and watched." in file.read_text()
 
 
 # What a visitor sees

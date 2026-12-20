@@ -208,10 +208,11 @@ class Draft(BaseModel):
 @dataclass
 class Files:
     data: Path  # the data folder
+    prefix: str = ""  # "public-" for the public version's
 
     @property
     def dir(self) -> Path:
-        return self.data / "overview"
+        return self.data / f"{self.prefix}overview"
 
     @property
     def maps(self) -> Path:
@@ -227,7 +228,7 @@ class Files:
 
     @property
     def overview(self) -> Path:
-        return self.data / "overview.md"
+        return self.data / f"{self.prefix}overview.md"
 
 
 # ---- reading the pages ----

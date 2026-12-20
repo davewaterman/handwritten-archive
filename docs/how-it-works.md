@@ -12,6 +12,9 @@ Data folder (a private git repo)
   bundles.yaml                      bundle ID → label, title, notes
   context.md                        people, places and habits, to help the model read
   overview.md                       the homepage's introduction
+  public-overview.md                the public version's, written from public pages only
+  public-context.md                 background for the public guide, likewise
+  public-overview/approved.yaml     which wording of those two the curator approved
   initials.yaml                     the private people named, and every way each is written
   names-found/B3.json               names and contact details found on each page
   publish.yaml                      which Railway project to publish to, and who made the site

@@ -350,6 +350,28 @@ Edit `data/overview.md` by hand as you like. Each `##` section you've edited is 
 uv run archive overview --propose "Music" "Faith" "Family"
 ```
 
+#### The public version's overview
+
+Strangers get an overview of their own, written from the public pages only:
+
+```
+uv run archive public
+uv run archive overview --public
+```
+
+It reads the index the first command built, so it never sees a held-back page, a private name or the family's notes. It starts from the family's topic names and doesn't stop between steps. It writes `data/public-overview.md` (the introduction, topics and sample questions) and `data/public-context.md` (background for the public guide). A full run costs about $2.60 and takes three minutes.
+
+The page IDs are only a rough guide: it writes from its notes on each bundle, not from the pages, so check the facts against the pages. Edit both files by hand as you like, then approve and publish them:
+
+```
+uv run archive overview --public --approve
+uv run archive public --publish
+```
+
+Until you approve a text, the public version goes without it. If it changes afterwards, it needs approving again. Approved texts are checked like everything else: no private name, contact detail or label such as "person A", and no page cited that isn't public. If a page they cite is held back later, nothing is published until you rewrite that sentence and approve it.
+
+The sample questions show only in the family's version until the public version has a guide to answer them.
+
 ### The guide
 
 The Ask page answers questions from the indexed pages, using Claude Sonnet. It needs `ANTHROPIC_API_KEY` set on the Railway service. Without it, the page says the guide isn't ready. Each person can ask 40 questions an hour. Nothing they ask is stored; the service log records only token counts. The family background notes in `data/context.md` go into the guide's instructions with each build, so it recognises names.

@@ -189,6 +189,22 @@ def cmd_context(args: argparse.Namespace, paths: Paths) -> int:
 def cmd_overview(args: argparse.Namespace, paths: Paths) -> int:
     from pipeline.overview import OverviewError, run
 
+    if args.approve and not args.public:
+        print("overview: --approve goes with --public", file=sys.stderr)
+        return 1
+    if args.public:
+        from pipeline import public_overview
+
+        try:
+            if args.approve:
+                print(f"Approved as they are now: {', '.join(public_overview.approve(paths))}. "
+                      "Run `archive public --publish` to put them on the site.")
+                return 0
+            return public_overview.run(paths, person.load(paths.person_file))
+        except OverviewError as e:
+            print(f"overview: {e}", file=sys.stderr)
+            return 1
+
     context = load_context(paths.context_file) or ""
     try:
         return run(paths.transcriptions, paths.data, context, paths.usage_file,
@@ -424,6 +440,9 @@ def cmd_public(args: argparse.Namespace, paths: Paths) -> int:
     print(f"Public data in {paths.public_site}: {report.bundles} bundles, {report.pages} pages, "
           f"{report.redacted} of them redacted. {report.scans} "
           "have a scan.")
+    if report.waiting:
+        print(f"Left out until you approve it (`archive overview --public --approve`): "
+              f"{', '.join(report.waiting)}.")
     if report.untitled:
         print(f"No title, since it names someone: {', '.join(report.untitled)}. "
               "Give each a `public_title` in bundles.yaml.")
@@ -622,6 +641,9 @@ def main(argv: list[str] | None = None) -> int:
     o = sub.add_parser("overview", help="Write the homepage overview (data/overview.md)")
     o.add_argument("--propose", nargs="*", metavar="TOPIC",
                    help="Propose the topic sections again, starting from these names if given")
+    o.add_argument("--public", action="store_true",
+                   help="Write the public version's overview and guide background, from public pages only")
+    o.add_argument("--approve", action="store_true", help="With --public: approve both texts as they are now")
 
     q = sub.add_parser("initials", help="List the people named, so their names can be replaced in public")
     q.add_argument("bundles", nargs="*", metavar="BUNDLE",
