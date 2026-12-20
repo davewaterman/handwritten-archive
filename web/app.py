@@ -1,6 +1,12 @@
-"""The site: browse the bundles and read each page, behind an invite link.
+"""The site: browse the bundles and read each page.
 
-It reads what `archive site` builds (pipeline/site.py) from the folder SITE_DATA.
+An invite link opens the family's full version, read from what `archive site` builds
+(pipeline/site.py) in the folder SITE_DATA. A preview link opens the public version at the
+same addresses, read from what `archive public` builds (pipeline/public.py) in its `public`
+folder. `version_for` picks which a visitor gets, once for each request, and everything
+shown comes from that version's folder. Anyone else is refused, until PUBLIC_SITE=open
+gives them the public version.
+
 Run locally with `uv run uvicorn web.app:app --reload`, with INVITE_SECRET and SITE_DATA set.
 """
 
@@ -14,6 +20,7 @@ import sqlite3
 import sys
 import time
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -27,9 +34,11 @@ from jinja2 import Environment, FileSystemLoader
 from pipeline.ids import bundle_name, page_name
 from pipeline.person import NOBODY, Person
 from web import guide, home as homepage, render, search
-from web.invites import REVOKED_NAME, YEAR, Revoked, read_token
+from web.invites import REVOKED_NAME, YEAR, Revoked, read_preview, read_token
 
 COOKIE = "invite"
+PREVIEW_COOKIE = "preview"
+PUBLIC_FOLDER = "public"
 DB_NAME = "site.sqlite"
 PHOTO = "photo.webp"
 TEMPLATES = Environment(
@@ -53,6 +62,34 @@ TEST_STRING = "He wrote this on the back of a page of sheet music."
 
 class Embedder(Protocol):
     def embed(self, texts: list[str]): ...
+
+
+@dataclass(frozen=True)
+class Version:
+    """Which site a visitor gets, and the only folder it may be read from."""
+
+    data: Path | None
+    name: str | None = None  # the relative's; nobody's in the public version
+
+    @property
+    def public(self) -> bool:
+        return self.name is None
+
+    @property
+    def ready(self) -> bool:
+        return self.data is not None and (self.data / DB_NAME).exists()
+
+    def meta(self, key: str) -> str | None:
+        if not self.ready:
+            return None
+        with _database(self.data) as db:
+            found = db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return found["value"] if found else None
+
+    def person(self) -> Person:
+        """Whose writings these are, from the index."""
+        found = self.meta("person")
+        return Person.from_json(found) if found else NOBODY
 
 
 def rss_mb() -> float:
@@ -96,19 +133,16 @@ def _database(data: Path):
 
 
 def create_app(secret: str, embedder: Embedder | None = None, data: Path | None = None,
-               ask: guide.Ask | None = None, secure_cookie: bool = True) -> FastAPI:
-    """`secure_cookie=False` is only for a copy opened over plain http on this machine."""
+               ask: guide.Ask | None = None, secure_cookie: bool = True,
+               public_open: bool = False) -> FastAPI:
+    """`secure_cookie=False` is only for a copy opened over plain http on this machine.
+    `public_open` shows the public version to everyone without an invite."""
+    public_version = Version(data / PUBLIC_FOLDER if data is not None else None)
 
-    def person() -> Person:
-        """Whose writings these are, from the index."""
-        if not ready():
-            return NOBODY
-        with _database(data) as db:
-            found = db.execute("SELECT value FROM meta WHERE key = 'person'").fetchone()
-        return Person.from_json(found["value"]) if found else NOBODY
-
-    def _page(template: str, status: int = 200, **values) -> HTMLResponse:
-        return _render(person(), template, status, **values)
+    def _page(version: Version, template: str, status: int = 200, **values) -> HTMLResponse:
+        maker = version.meta("maker") if version.public else None
+        return _render(version.person(), template, status, public=version.public,
+                       maker=json.loads(maker) if maker else None, **values)
 
     state: dict = {"embedder": embedder, "ask": ask}
     vectors = guide.Vectors()
@@ -166,20 +200,38 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             # Keep a copy but check it's current, so a deploy shows on the next page load.
             response.headers["Cache-Control"] = "no-cache"
         response.headers.update(SECURITY_HEADERS)
+        if not getattr(request.state, "listed", False):
+            response.headers["X-Robots-Tag"] = "noindex"
         return response
 
-    def relative(request: Request) -> str | None:
+    def version_for(request: Request) -> Version | None:
+        """The last link opened counts: opening an invite link ends a preview."""
+        names = revoked.get()
+        token = request.cookies.get(PREVIEW_COOKIE)
+        if token and read_preview(token, secret, revoked=names):
+            return public_version
         token = request.cookies.get(COOKIE)
-        return read_token(token, secret, revoked=revoked.get()) if token else None
+        name = read_token(token, secret, revoked=names) if token else None
+        if name is not None:
+            return Version(data, name)
+        return public_version if public_open else None
 
     def refused(status: int = 401) -> HTMLResponse:
-        return _page("refused.html", status)
+        # Says whose writings these are, and nothing else from the family's index.
+        return _render(Version(data, "").person(), "refused.html", status, public_open=public_open)
 
-    def missing() -> HTMLResponse:
-        return _page("missing.html", 404)
+    def missing(version: Version) -> HTMLResponse:
+        # The same for a page held back as for one that never was.
+        return _page(version, "missing.html", 404)
 
-    def ready() -> bool:
-        return data is not None and (data / DB_NAME).exists()
+    def sign_in_with(cookie: str, token: str) -> RedirectResponse:
+        response = RedirectResponse("/", status_code=303)
+        if cookie != PREVIEW_COOKIE:
+            response.delete_cookie(PREVIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
+        response.set_cookie(
+            cookie, token, max_age=YEAR, httponly=True, secure=secure_cookie, samesite="lax"
+        )
+        return response
 
     @app.get("/health")
     def health():
@@ -189,66 +241,72 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
     def sign_in(token: str):
         if read_token(token, secret, revoked=revoked.get()) is None:
             return refused()
-        response = RedirectResponse("/", status_code=303)
-        response.set_cookie(
-            COOKIE, token, max_age=YEAR, httponly=True, secure=secure_cookie, samesite="lax"
-        )
-        return response
+        return sign_in_with(COOKIE, token)
+
+    @app.get("/preview/{token}")
+    def preview(token: str):
+        if read_preview(token, secret, revoked=revoked.get()) is None:
+            return refused()
+        return sign_in_with(PREVIEW_COOKIE, token)
 
     @app.get("/")
     def home(request: Request):
-        name = relative(request)
-        if name is None:
+        version = version_for(request)
+        if version is None:
             return refused()
-        rows, overview = [], None
-        if ready():
-            with _database(data) as db:
+        rows = []
+        if version.ready:
+            with _database(version.data) as db:
                 rows = db.execute(
                     "SELECT b.id, b.title, COUNT(*) AS count FROM bundles b "
                     "JOIN pages p ON p.bundle = b.id GROUP BY b.id ORDER BY b.position"
                 ).fetchall()
-                found = db.execute("SELECT value FROM meta WHERE key = 'overview'").fetchone()
-                overview = found["value"] if found else None
-        return _page("home.html", name=name, photo=(data / PHOTO).exists() if data else False,
-                     **homepage.context(rows, overview, person()))
+        # The only page search engines may list, and only once it's open to everyone.
+        request.state.listed = listed = version.public and public_open
+        return _page(version, "home.html", name=version.name, listed=listed,
+                     photo=(version.data / PHOTO).exists() if version.data else False,
+                     **homepage.context(rows, version.meta("overview"), version.person()))
 
     @app.get("/photo.webp")
     def photo(request: Request):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None:
             return refused()
-        path = data / PHOTO if data is not None else None
+        path = version.data / PHOTO if version.data is not None else None
         if path is None or not path.exists():
-            return missing()
+            return missing(version)
         return FileResponse(
             path, media_type="image/webp", headers={"Cache-Control": "private, max-age=86400"}
         )
 
     @app.get("/b/{bundle_id}")
     def bundle(request: Request, bundle_id: str):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None:
             return refused()
-        if not ready():
-            return missing()
-        with _database(data) as db:
+        if not version.ready:
+            return missing(version)
+        with _database(version.data) as db:
             found = db.execute("SELECT * FROM bundles WHERE id = ?", (bundle_id,)).fetchone()
             if found is None:
-                return missing()
+                return missing(version)
             rows = db.execute(
                 "SELECT * FROM pages WHERE bundle = ? ORDER BY position", (bundle_id,)
             ).fetchall()
         pages = [{**r, "start": render.first_words(r["text"])} for r in map(dict, rows)]
-        return _page("bundle.html", bundle=found, pages=pages)
+        return _page(version, "bundle.html", bundle=found, pages=pages)
 
     @app.get("/p/{page_id}")
     def page(request: Request, page_id: str):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None:
             return refused()
-        if not ready():
-            return missing()
-        with _database(data) as db:
+        if not version.ready:
+            return missing(version)
+        with _database(version.data) as db:
             found = db.execute("SELECT * FROM pages WHERE id = ?", (page_id,)).fetchone()
             if found is None:
-                return missing()
+                return missing(version)
 
             def one(where: str, *values) -> str | None:
                 row = db.execute(
@@ -264,28 +322,29 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
                 "SELECT * FROM bundles WHERE id = ?", (found["bundle"],)
             ).fetchone()
         return _page(
-            "page.html", page=found, bundle=in_bundle, tags=json.loads(found["tags"]),
+            version, "page.html", page=found, bundle=in_bundle, tags=json.loads(found["tags"]),
             other_side=other_side, before=before, after=after,
             # An incidental page's one line is our description, not anyone's words.
             body=render.transcription(
-                found["text"], None if found["incidental"] else found["author"], person().name
+                found["text"], None if found["incidental"] else found["author"], version.person().name
             ),
         )
 
     @app.get("/search")
     def find(request: Request, q: str = "", bundle: str = "", tag: str = "",
              year_from: str = "", year_to: str = "", start: str = ""):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None:
             return refused()
-        if not ready():
-            return missing()
+        if not version.ready:
+            return missing(version)
         filters = search.Filters(
             bundle=bundle.strip() or None, tag=tag.strip() or None,
             year_from=_year(year_from), year_to=_year(year_to),
         )
         q = q[:MAX_SEARCH_CHARS]
         offset = min(max(_int(start) or 0, 0), 100_000)
-        with _database(data) as db:
+        with _database(version.data) as db:
             results = search.search(db, q, filters, offset)
             choices = {"bundles": search.bundles(db), "tags": search.tags(db)}
         asked = bool(q.strip()) or filters.any()
@@ -293,7 +352,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
                                     ("year_from", year_from), ("year_to", year_to)) if v}
         more = offset + len(results.hits) < results.total
         return _page(
-            "search.html", q=q, filters=filters, results=results, asked=asked, offset=offset,
+            version, "search.html", q=q, filters=filters, results=results, asked=asked, offset=offset,
             next_start=offset + search.PER_PAGE if more else None,
             prev_start=max(offset - search.PER_PAGE, 0) if offset else None,
             params=params, **choices,
@@ -301,18 +360,21 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
 
     @app.get("/ask")
     def ask_page(request: Request, q: str = ""):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None:
             return refused()
+        if version.public:  # the guide isn't open to the public
+            return missing(version)
         # A suggested question from the homepage: put in the box, never sent on its own.
-        return _page("ask.html", ready=ready() and guide_ask() is not None,
+        return _page(version, "ask.html", ready=version.ready and guide_ask() is not None,
                      q=q.strip()[:guide.MAX_QUESTION_CHARS])
 
     @app.post("/ask")
     async def ask_question(request: Request):
-        name = relative(request)
-        if name is None:
+        version = version_for(request)
+        if version is None or version.public:
             return JSONResponse({"error": "invite link needed"}, status_code=401)
-        if not ready() or guide_ask() is None:
+        if not version.ready or guide_ask() is None:
             return JSONResponse({"error": "The guide isn't set up yet."}, status_code=503)
         if int(request.headers.get("content-length") or 0) > MAX_ASK_BYTES:
             return JSONResponse({"error": "bad request"}, status_code=413)
@@ -332,14 +394,14 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             return JSONResponse({"error": "Ask a question."}, status_code=400)
         if len(question) > guide.MAX_QUESTION_CHARS:
             return JSONResponse({"error": "That question is too long."}, status_code=400)
-        if too_many(name):
+        if too_many(version.name):
             return JSONResponse(
                 {"error": "That's a lot of questions for one hour. Please try again later."},
                 status_code=429,
             )
-        with _database(data) as db:
-            prepared = guide.prepare(db, data / DB_NAME, question, history, embed_query, vectors,
-                                     person())
+        with _database(version.data) as db:
+            prepared = guide.prepare(db, version.data / DB_NAME, question, history, embed_query, vectors,
+                                     version.person())
 
         def lines():
             for event in guide.events(prepared, state["ask"]):
@@ -352,26 +414,28 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
 
     @app.get("/img/{page_id}.jpg")
     def image(request: Request, page_id: str):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None:
             return refused()
-        if not ready():
-            return missing()
+        if not version.ready:
+            return missing(version)
         # Only a page in the index is ever served, so a withheld page's image can't be,
         # and the file name is never taken from the address.
-        with _database(data) as db:
+        with _database(version.data) as db:
             found = db.execute(
                 "SELECT id FROM pages WHERE id = ? AND image != 0", (page_id,)
             ).fetchone()
-        path = data / "images" / f"{found['id']}.jpg" if found else None
+        path = version.data / "images" / f"{found['id']}.jpg" if found else None
         if path is None or not path.exists():
-            return missing()
+            return missing(version)
         return FileResponse(
             path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"}
         )
 
     @app.get("/embed-check")
     def embed_check(request: Request):
-        if relative(request) is None:
+        version = version_for(request)
+        if version is None or version.public:
             return JSONResponse({"error": "invite link needed"}, status_code=401)
         started = time.perf_counter()
         vectors = list(state["embedder"].embed([TEST_STRING]))
@@ -406,7 +470,8 @@ def _app_from_env() -> FastAPI:
     if not secret:
         raise RuntimeError("INVITE_SECRET is not set")
     data = os.environ.get("SITE_DATA")
-    return create_app(secret, data=Path(data) if data else None)
+    return create_app(secret, data=Path(data) if data else None,
+                      public_open=os.environ.get("PUBLIC_SITE") == "open")
 
 
 def __getattr__(name: str):

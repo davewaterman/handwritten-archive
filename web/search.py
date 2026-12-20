@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from markupsafe import Markup, escape
 
+from pipeline.transcription import LABEL_JOIN
 from web import render
 
 PER_PAGE = 30
@@ -106,7 +107,7 @@ def search(db: sqlite3.Connection, q: str, filters: Filters, offset: int = 0,
 
 def highlight(snippet: str) -> Markup:
     """A snippet as HTML: escaped, with its matches in <mark>."""
-    html = str(escape(" ".join(snippet.split())))
+    html = str(escape(" ".join(snippet.replace(LABEL_JOIN, " ").split())))
     return Markup(html.replace(_OPEN, "<mark>").replace(_CLOSE, "</mark>"))
 
 

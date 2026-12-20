@@ -117,6 +117,9 @@ def read_frontmatter(path: Path) -> dict:
 
 
 # Someone else's passage on a page: `[other: who] … [/other]`.
+# Joins a label into one word in the search text (pipeline/site.py); FTS5 counts it as a letter.
+LABEL_JOIN = "\ue000"
+
 OTHER_RE = re.compile(r"\[other:\s*(?P<who>[^\]]*)\](?P<text>.*?)\[/other\]", re.DOTALL)
 
 

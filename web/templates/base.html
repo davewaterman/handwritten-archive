@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>{% block title %}{{ person.name }}’s writings{% endblock %}</title>
+{% if not listed %}<meta name="robots" content="noindex">
+{% endif %}<title>{% block title %}{{ person.name }}’s writings{% endblock %}</title>
 <link rel="stylesheet" href="/static/basecoat/basecoat.cdn.min.css">
 <link rel="stylesheet" href="/static/tokens.css">
 <link rel="stylesheet" href="/static/site.css">
@@ -12,8 +12,9 @@
 <body>
 {% block header %}<header class="bar"><div class="wrap">
 <span><a class="home" href="/">{{ person.name }}’s writings</a>{% block crumb %}{% endblock %}</span>
-<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a><a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endblock %}</nav>
+<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a>{% if not public %}<a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endif %}{% endblock %}</nav>
 </div></header>{% endblock %}
 {% block main %}{% endblock %}
-</body>
+{% if maker %}<footer class="foot"><div class="wrap"><p class="meta">Made by <a href="{{ maker.url }}">{{ maker.name }}</a></p></div></footer>
+{% endif %}</body>
 </html>

@@ -12,7 +12,7 @@ from pipeline.ids import PageId
 from pipeline.sample import SAMPLE, StandInEmbedder, build_sample, draw_scan
 from web import guide
 from web.app import create_app
-from web.invites import make_token
+from web.invites import make_preview, make_token
 
 SECRET = "sample"
 
@@ -67,3 +67,11 @@ def test_a_scan_is_drawn_the_same_every_time():
     text = "Dear Edith,\nthe ~~old~~ new [boat?] is [illegible]\n[margin: at last]"
     assert draw_scan("B9-S1-P1", "writing", text).tobytes() == \
         draw_scan("B9-S1-P1", "writing", text).tobytes()
+
+
+def test_the_sample_has_a_public_version(client):
+    client.get(f"/preview/{make_preview('Visitor', SECRET)}")
+    letter = client.get("/p/B2-S1-P1").text
+    assert "Dear [person A]" in letter and "Edith," not in letter and "<img" not in letter
+    assert "<img" in client.get("/p/B2-S3-P1").text
+    assert client.get("/p/B1-S3-P2").status_code == client.get("/p/B1-S2-P2").status_code == 404

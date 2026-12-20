@@ -182,6 +182,14 @@ _Avoid_: Users, public, readers
 A personal link that signs one relative in to the site. Each one is issued and revoked individually.
 _Avoid_: Account, password, login
 
+**Public version**:
+What a stranger sees at the site's address: only pages whose verdict is public, as their public text, from an index and images of its own. The family's is the full version.
+_Avoid_: Public site (as a separate site), redacted site
+
+**Preview link**:
+A signed link that opens the public version before it's open to everyone. Not an invite link, and can't be used as one.
+_Avoid_: Public invite, guest link
+
 **Site**:
 The private website where family read, search, and ask about the writings. Each page is shown as its web copy beside its transcription.
 _Avoid_: App, portal

@@ -35,6 +35,11 @@ class Paths:
         return self.files_root / "site"
 
     @property
+    def public_site(self) -> Path:
+        """The public version's own index and web copies, in a folder of the site's data."""
+        return self.site / "public"
+
+    @property
     def bundles_file(self) -> Path:
         return self.data / "bundles.yaml"
 

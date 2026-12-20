@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block tools %}{% if bundles %}<form action="/search" method="get"><input class="input" type="search" name="q" placeholder="Search his writings" aria-label="Search his writings"><button class="btn" data-variant="secondary">Search</button></form><a class="btn" href="/ask">Ask a question</a>{% endif %}{% endblock %}
+{% block tools %}{% if bundles %}<form action="/search" method="get"><input class="input" type="search" name="q" placeholder="Search his writings" aria-label="Search his writings"><button class="btn" data-variant="secondary">Search</button></form>{% if not public %}<a class="btn" href="/ask">Ask a question</a>{% endif %}{% endif %}{% endblock %}
 {% block main %}<main class="wrap home">
-<p class="meta">Hello, {{ name }}.</p>
+{% if name %}<p class="meta">Hello, {{ name }}.</p>{% endif %}
 {% if bundles %}
 <section class="intro{% if not photo %} no-photo{% endif %}">
 {% if photo %}<figure>
@@ -46,7 +46,7 @@
 {% endif %}
 
 <h2>Browse the box</h2>
-<p class="read">{{ person.name }} kept loose sheets clipped together in bundles. They’re numbered in the order they sat in the box, and nothing has been rearranged. Each sheet has a front and a back. Every page shows the paper beside its words: his handwriting is hard to read and a computer did the reading, so trust the picture over the text.</p>
+<p class="read">{{ person.name }} kept loose sheets clipped together in bundles. They’re numbered in the order they sat in the box, and nothing has been rearranged. Each sheet has a front and a back. {% if public %}Some pages are kept private. His handwriting is hard to read and a computer did the reading, so where a page shows its scan, trust the picture over the text.{% else %}Every page shows the paper beside its words: his handwriting is hard to read and a computer did the reading, so trust the picture over the text.{% endif %}</p>
 {% if strip %}<div class="years" role="group" aria-label="Filter the bundles by year" hidden>
 <div class="strip">{% for s in strip %}<button type="button" data-year="{{ s.year }}" aria-pressed="false" title="{{ s.year }}: about {{ s.pages }} pages" aria-label="{{ s.year }}, about {{ s.pages }} pages"{% if not s.pages %} disabled{% endif %}><i style="height:{{ (s.height * 100)|round(1) }}%"></i></button>{% endfor %}</div>
 <div class="strip-years" aria-hidden="true">{% for s in strip %}<span>’{{ "%02d"|format(s.year % 100) }}</span>{% endfor %}</div>

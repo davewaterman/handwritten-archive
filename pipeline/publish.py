@@ -2,7 +2,8 @@
 
 Only what changed is sent. Web copies and the homepage photo go first and the index
 last, so the site never lists a page whose image hasn't arrived; then web copies no
-longer wanted (a page newly withheld) are removed. Needs the Railway CLI signed in,
+longer wanted (a page newly withheld) are removed. `archive public --publish` does the
+same for the public version, in the volume's `public` folder. Needs the Railway CLI signed in,
 and this Mac's SSH key registered with it. `publish.yaml` in the data folder names the
 Railway project and volume.
 """
@@ -58,10 +59,17 @@ def volume(*args: str) -> dict:
     return json.loads(done.stdout[start:])
 
 
-def live_images() -> dict[str, dict]:
-    if not any(f["name"] == "images" for f in volume("list", "/")["files"]):
-        return {}
-    return {f["name"]: f for f in volume("list", "/images")["files"] if PAGE_RE.match(f["name"])}
+def _listing(folder: str) -> dict[str, dict] | None:
+    """The files in one of the volume's folders, or None if it isn't there yet."""
+    if folder:
+        parent, _, name = folder.rpartition("/")
+        if name not in (_listing(parent) or {}):
+            return None
+    return {f["name"]: f for f in volume("list", folder or "/")["files"]}
+
+
+def live_images(root: str = "") -> dict[str, dict]:
+    return {n: f for n, f in (_listing(f"{root}/images") or {}).items() if PAGE_RE.match(n)}
 
 
 def changed(local: Path, live: dict | None) -> bool:
@@ -71,31 +79,36 @@ def changed(local: Path, live: dict | None) -> bool:
     return local.stat().st_mtime > uploaded
 
 
-def publish(site: Path) -> tuple[int, int]:
-    """Upload what changed and remove what's gone; how many of each."""
+def publish(site: Path, root: str = "") -> tuple[int, int]:
+    """Upload what changed and remove what's gone; how many of each. `root` is the folder of
+    the volume it goes in, such as "/public", or the volume's own root."""
     wanted = {f.name: f for f in (site / "images").iterdir() if PAGE_RE.match(f.name)}
-    live = live_images()
+    live = live_images(root)
     send = [f for name, f in wanted.items() if changed(f, live.get(name))]
     with tempfile.TemporaryDirectory() as tmp:
-        # The CLI copies a folder in under its own name, so this lands in /images.
-        folder = Path(tmp) / "images"
-        folder.mkdir()
+        # The CLI copies a folder in under its own name, so this lands in <root>/images.
+        # The first time, <root> isn't there, so it's sent with the images inside it.
+        new_root = bool(root) and _listing(root) is None
+        folder = Path(tmp) / root.strip("/") / "images" if new_root else Path(tmp) / "images"
+        folder.mkdir(parents=True)
         for f in send:
             shutil.copy2(f, folder / f.name)
         if send:
-            volume("upload", str(folder), "/", "--overwrite")
+            if new_root:
+                volume("upload", str(folder.parent), "/", "--overwrite")
+            else:
+                volume("upload", str(folder), root or "/", "--overwrite")
     photo = site / PHOTO
     if photo.exists():
-        live_root = {f["name"]: f for f in volume("list", "/")["files"]}
-        if changed(photo, live_root.get(PHOTO)):
-            volume("upload", str(photo), f"/{PHOTO}", "--overwrite")
+        if changed(photo, (_listing(root) or {}).get(PHOTO)):
+            volume("upload", str(photo), f"{root}/{PHOTO}", "--overwrite")
             send.append(photo)
-    missing = sorted(set(wanted) - set(live_images()))
+    missing = sorted(set(wanted) - set(live_images(root)))
     if missing:
         raise PublishError(f"{len(missing)} web copies didn't arrive, so the index wasn't "
                            f"updated. Run it again. First missing: {missing[0]}")
-    volume("upload", str(site / DB_NAME), f"/{DB_NAME}", "--overwrite")
+    volume("upload", str(site / DB_NAME), f"{root}/{DB_NAME}", "--overwrite")
     gone = sorted(set(live) - set(wanted))
     for name in gone:
-        volume("delete", f"/images/{name}", "--yes")
+        volume("delete", f"{root}/images/{name}", "--yes")
     return len(send) + 1, len(gone)

@@ -409,6 +409,50 @@ def cmd_site(args: argparse.Namespace, paths: Paths) -> int:
     return 0
 
 
+def cmd_public(args: argparse.Namespace, paths: Paths) -> int:
+    from pipeline.initials import InitialsError
+    from pipeline.public import build, check
+    from pipeline.site import SiteError
+    from pipeline.vetting import VettingError
+
+    try:
+        report = build(paths, paths.public_site)
+        wrong = check(paths, paths.public_site)
+    except (SiteError, InitialsError, VettingError) as e:
+        print(f"public: {e}", file=sys.stderr)
+        return 1
+    print(f"Public data in {paths.public_site}: {report.bundles} bundles, {report.pages} pages, "
+          f"{report.redacted} of them redacted. {report.scans} "
+          "have a scan.")
+    if report.untitled:
+        print(f"No title, since it names someone: {', '.join(report.untitled)}. "
+              "Give each a `public_title` in bundles.yaml.")
+    if report.unvetted:
+        print(f"{report.unvetted} pages have no up-to-date result, so they are private. "
+              "Run `archive vet`.")
+    if report.not_ready:
+        print(f"Approved but left out, with no public text yet (run `archive initials`): "
+              f"{', '.join(report.not_ready)}.")
+    if report.no_master:
+        print("No master found, so text only: " + ", ".join(report.no_master), file=sys.stderr)
+    if wrong:
+        print(f"public: {len(wrong)} problems, so this can't be published:", file=sys.stderr)
+        for line in wrong:
+            print(f"  {line}", file=sys.stderr)
+        return 1
+    print("Checked: only approved pages, no known private name, email address or phone number.")
+    if args.publish:
+        from pipeline.publish import PublishError, publish
+
+        try:
+            sent, removed = publish(paths.public_site, "/public")
+        except PublishError as e:
+            print(f"public: {e}", file=sys.stderr)
+            return 1
+        print(f"Published: {sent} files uploaded, {removed} removed.")
+    return 0
+
+
 def cmd_vet(args: argparse.Namespace, paths: Paths) -> int:
     from pipeline.vetting import VettingError, run
 
@@ -470,7 +514,7 @@ def cmd_sample(args: argparse.Namespace, paths: Paths) -> int:
 
     from pipeline.sample import StandInEmbedder, build_sample
     from web.app import create_app
-    from web.invites import make_token
+    from web.invites import make_preview, make_token
 
     with tempfile.TemporaryDirectory(prefix="archive-sample-") as work:
         # The guide is the only thing that needs real embeddings, and it needs a key.
@@ -486,6 +530,7 @@ def cmd_sample(args: argparse.Namespace, paths: Paths) -> int:
         app = create_app(secret, embedder, site, secure_cookie=False)
         print(f"An invented archive: {report.bundles} bundles, {report.pages} pages.\n"
               f"Open http://127.0.0.1:{args.port}/i/{make_token('Visitor', secret)}\n"
+              f"or the public version at http://127.0.0.1:{args.port}/preview/{make_preview('Visitor', secret)}\n"
               "Press Ctrl-C to stop.", flush=True)
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     return 0
@@ -584,6 +629,9 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("redact", help="Make every page's public text, without names or contact details")
 
+    u = sub.add_parser("public", help="Build and check the public version's data")
+    u.add_argument("--publish", action="store_true", help="Then upload what changed to the site")
+
     args = parser.parse_args(argv)
     paths = Paths.from_env()
     try:
@@ -624,6 +672,8 @@ def run(args: argparse.Namespace, paths: Paths) -> int:
         return cmd_initials(args, paths)
     if args.command == "redact":
         return cmd_redact(args, paths)
+    if args.command == "public":
+        return cmd_public(args, paths)
     return cmd_transcribe(args, paths)
 
 

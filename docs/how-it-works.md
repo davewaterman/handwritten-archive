@@ -14,7 +14,7 @@ Data folder (a private git repo)
   overview.md                       the homepage's introduction
   initials.yaml                     the private people named, and every way each is written
   names-found/B3.json               names and contact details found on each page
-  publish.yaml                      which Railway project to publish to
+  publish.yaml                      which Railway project to publish to, and who made the site
   public-rules.md                   what strangers may see, in the curator's words
   public-decisions.yaml             the curator's own verdicts on single pages
   vetting/B3.json                   each page's verdict, with reasons and quotes
@@ -25,6 +25,7 @@ Files folder (on a drive, backed up)
   scans/B3/B3-S17-P1.jpg            sheet 17, front
   scans/B3/B3-S17-P2.jpg            sheet 17, back
   site/                             the built index and web-size images
+  site/public/                      the same for the public version, approved pages only
   redacted/                         each page's public text, rebuilt from the above
 ```
 

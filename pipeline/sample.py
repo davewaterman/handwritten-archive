@@ -11,12 +11,16 @@ from __future__ import annotations
 import hashlib
 import random
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from pipeline import public, vetting
 from pipeline.config import REPO_ROOT, Paths
+from pipeline.initials import BundleFound, make_page
+from pipeline.person import load as load_person
 from pipeline.site import EMBED_DIMS, SiteReport, build
 from pipeline.transcription import split
 
@@ -161,10 +165,33 @@ def draw_scan(page_id: str, kind: str, text: str) -> Image.Image:
 
 def build_sample(work: Path, embed=None) -> tuple[Path, SiteReport]:
     """Draw the scans and build the site's data in `work`; where the site reads it from."""
-    paths = Paths(files_root=work, data=SAMPLE)
+    paths = Paths(files_root=work, data=work / "data")
+    shutil.copytree(SAMPLE, paths.data, ignore=shutil.ignore_patterns("fonts"))
     for f in sorted(paths.transcriptions.glob("*/*.md")):
         fm, text = split(f.read_text())
         out = paths.scans / fm["bundle"] / f"{fm['id']}.jpg"
         out.parent.mkdir(parents=True, exist_ok=True)
         draw_scan(fm["id"], fm["kind"], text.strip("\n")).save(out, quality=88)
-    return paths.site, build(paths, paths.site, embed or StandInEmbedder().embed)
+    embed = embed or StandInEmbedder().embed
+    report = build(paths, paths.site, embed)
+    approve_all(paths)
+    public.build(paths, paths.public_site, embed)
+    if wrong := public.check(paths, paths.public_site):
+        raise public.SiteError("; ".join(wrong))
+    return paths.site, report
+
+
+def approve_all(paths: Paths) -> None:
+    """Stands in for the two steps that need an API key: every page is vetted as public, and
+    read for names. `public-decisions.yaml` still holds one back, and `initials.yaml` still
+    says whose names are replaced."""
+    system = vetting.instructions(paths.rules_file, load_person(paths.person_file))
+    for folder in paths.transcriptions.iterdir():
+        found = {}
+        for f in folder.glob("*.md"):
+            found[f.stem] = make_page(f.stem, *split(f.read_text())).fingerprint
+        BundleFound(pages=found).save(paths.names_found / f"{folder.name}.json")
+        vetting.save_results(paths.vetting, folder.name, {
+            p.id: {"reason": "", "check": "", "passages": [], "verdict": "public",
+                   "page": p.fingerprint(), "rules": vetting.rules_fingerprint(system)}
+            for p in vetting.load_pages(paths, [folder.name])})

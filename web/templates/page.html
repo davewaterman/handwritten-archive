@@ -9,7 +9,8 @@
 {% if not page.indexed %}<p class="meta">{% if page.incidental %}Not {{ person.name }}’s: this is the paper he wrote on the other side of.{% else %}Scratch work, described rather than transcribed.{% endif %}</p>{% endif %}
 {% if other_side %}<p class="actions"><a class="btn" data-variant="secondary" data-size="sm" href="/p/{{ other_side }}">Turn the sheet over</a></p>{% endif %}
 </div>
-<div class="spread">
+{% if public and not page.image %}<p class="meta no-scan">The scan of this page isn’t shown, to protect people’s privacy.</p>{% endif %}
+<div class="spread{% if not page.image %} no-scan{% endif %}">
 {% if page.image %}<div class="scan"><a href="/img/{{ page.id }}.jpg?v={{ page.image }}"><img src="/img/{{ page.id }}.jpg?v={{ page.image }}" alt="Scan of {{ page.id|page_name }}"></a></div>{% endif %}
 <div>{{ body }}</div>
 </div>

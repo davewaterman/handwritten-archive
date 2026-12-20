@@ -279,6 +279,32 @@ After a code change that alters the index, publish the new index first and deplo
 
 The build also cuts each indexed page into passages and embeds them for the guide. The embeddings are kept in `site-embeddings.sqlite` beside `site/`, so only new or changed text is embedded again. The first build took about five minutes; later ones take seconds.
 
+### Update the public version
+
+```
+uv run archive public --publish
+```
+
+Run this too after anything above changes what strangers may see: a new verdict, a decision, a corrected page, or the list of names. It builds `site/public/` from the transcriptions: only pages whose verdict is public now, with their public text, and a scan only where nothing was replaced. It has its own index and images, so nothing of the family's version is in it. A date is shown without its reasons in brackets, since those can describe other pages.
+
+It then checks what it built: every page approved, and no private name, email address or phone number anywhere, titles, tags and search included. If it finds anything it lists it and publishes nothing. Leave off `--publish` to build and check only.
+
+The footer says who made the site, from `publish.yaml`:
+
+```yaml
+made_by: {name: Wren Quill, url: "https://github.com/wren"}
+```
+
+Until launch, only a preview link opens the public version:
+
+```
+railway run uv run python -m web.invites --preview "Aunt Jo"
+```
+
+An invite link opens the full version as before. In one browser, the last link opened counts, so open your invite link again to go back. `--revoke` ends both kinds for a person. The guide isn't part of the public version yet.
+
+To open the public version to everyone, set `PUBLIC_SITE` to `open` on the Railway service. Search engines may then list the homepage and nothing else. Remove it to close the site again.
+
 ### Try the site locally
 
 From the repo folder:
@@ -302,7 +328,7 @@ INVITE_SECRET=local-test SITE_URL=http://127.0.0.1:8000 uv run python -m web.inv
 uv run archive sample
 ```
 
-Starts the site on this Mac with the small invented archive in `sample/`, and prints a link to open it. It needs no data, scans or API key. With `ANTHROPIC_API_KEY` set, the Ask page works too.
+Starts the site on this Mac with the small invented archive in `sample/`, and prints a link to open it, and another for its public version. It needs no data, scans or API key. With `ANTHROPIC_API_KEY` set, the Ask page works too.
 
 ### The homepage overview
 

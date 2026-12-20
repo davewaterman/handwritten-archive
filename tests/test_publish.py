@@ -73,3 +73,35 @@ def test_the_photo_is_sent_before_the_index_only_when_it_changed(site, monkeypat
     v.root = {"photo.webp": 5}
     pub.publish(site)
     assert [Path(c[2]).name for c in v.calls if c[0] == "upload"] == ["site.sqlite"]
+
+
+def test_the_public_version_goes_in_its_own_folder(site, monkeypatch):
+    live: set[str] = {"images/B1-S1-P1.jpg", "site.sqlite"}  # the family's, which must not change
+    family = set(live)
+
+    def volume(*args):
+        if args[0] == "list":
+            under = args[1].strip("/")
+            names = {p[len(under):].strip("/").split("/")[0] for p in live
+                     if not under or p.startswith(under + "/")}
+            return {"files": [{"name": n, "size": 5, "modifiedAt": "2030-01-01T00:00:00Z"} for n in names]}
+        if args[0] == "upload":
+            local, remote = Path(args[1]), args[2].strip("/")
+            if local.is_dir():
+                live.update("/".join(filter(None, [remote, local.name, str(f.relative_to(local))]))
+                            for f in local.rglob("*") if f.is_file())
+            else:
+                live.add(remote)
+        if args[0] == "delete":
+            live.remove(args[1].strip("/"))
+        return {}
+
+    monkeypatch.setattr(pub, "volume", volume)
+    assert pub.publish(site, "/public") == (3, 0)
+    sent = {"public/images/B1-S1-P1.jpg", "public/images/B1-S1-P2.jpg", "public/site.sqlite"}
+    assert live == family | sent
+
+    (site / "images" / "B1-S1-P1.jpg").unlink()  # held back since
+    (site / "images" / "B1-S5-P1.jpg").write_bytes(b"12345")
+    assert pub.publish(site, "/public") == (2, 1)
+    assert live == family | sent - {"public/images/B1-S1-P1.jpg"} | {"public/images/B1-S5-P1.jpg"}

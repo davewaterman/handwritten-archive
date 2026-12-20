@@ -9,7 +9,8 @@ relatives are untouched, and a new link made afterwards works again.
 From the repo, with the Railway CLI signed in (Railway supplies INVITE_SECRET):
 
     railway run uv run python -m web.invites "Aunt Jo" "Uncle Al"   # one link each
-    railway run uv run python -m web.invites --revoke "Aunt Jo"
+    railway run uv run python -m web.invites --preview "Aunt Jo"    # to the public version
+    railway run uv run python -m web.invites --revoke "Aunt Jo"      # both kinds
     railway run uv run python -m web.invites --revoked               # who is revoked
 
 SITE_URL, in `.env`, is the address the links open.
@@ -59,6 +60,21 @@ def read_token(token: str, secret: str, now: float | None = None,
     if revoked and name in revoked and issued <= revoked[name]:
         return None
     return name
+
+
+def make_preview(name: str, secret: str, issued_at: float | None = None) -> str:
+    """A link to the public version. Signed with a key of its own, so that it can never be
+    used as an invite, nor an invite as one of these."""
+    return make_token(name, _preview_key(secret), issued_at)
+
+
+def read_preview(token: str, secret: str, now: float | None = None,
+                 revoked: dict[str, float] | None = None) -> str | None:
+    return read_token(token, _preview_key(secret), now, revoked)
+
+
+def _preview_key(secret: str) -> str:
+    return _sign("preview", secret)
 
 
 def parse_revoked(text: str) -> dict[str, float]:
@@ -119,6 +135,7 @@ def _when(at: float) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     usage = ('usage: python -m web.invites "Name" ["Name" ...]\n'
+             '       python -m web.invites --preview "Name" ["Name" ...]\n'
              '       python -m web.invites --revoke "Name"\n'
              '       python -m web.invites --revoked')
     if args and args[0] in ("--revoke", "--revoked"):
@@ -129,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
         except PublishError as e:
             print(f"Couldn't reach the site's volume: {e}", file=sys.stderr)
             return 1
+    preview = args[:1] == ["--preview"]
+    if preview:
+        args = args[1:]
     if not args or any(a.startswith("-") for a in args):
         print(usage, file=sys.stderr)
         return 2
@@ -141,7 +161,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Set SITE_URL in .env to the site's address.", file=sys.stderr)
         return 1
     for name in args:
-        print(f"{name}: {site}/i/{make_token(name, secret)}")
+        print(f"{name}: {site}/preview/{make_preview(name, secret)}" if preview else
+              f"{name}: {site}/i/{make_token(name, secret)}")
     return 0
 
 

@@ -17,6 +17,8 @@ body { font-family:var(--sans); font-size:var(--text-md); line-height:1.5; color
 .bar form { display:flex; gap:var(--s2); width:min(100%, 22rem); }
 main { padding-block:var(--s8) var(--s12); }
 main > .meta:first-child { margin-bottom:var(--s4); }
+.foot { border-top:1px solid var(--line); padding-block:var(--s6); }
+.foot a { color:var(--rust); text-decoration:underline; text-underline-offset:3px; }
 main.narrow { max-width:calc(var(--measure) + 2 * var(--s6)); }
 
 /* Type */
@@ -122,6 +124,7 @@ mark { background:var(--rust-tint); color:inherit; padding:0 .1em; border-radius
 .page-head .badges { display:flex; flex-wrap:wrap; gap:var(--s1); margin-top:var(--s2); }
 .page-head .actions { margin-top:var(--s4); }
 .spread { display:grid; gap:var(--s6); margin-top:var(--s6); }
+.page-head + .no-scan { margin-top:var(--s6); }
 .scan img { width:100%; height:auto; display:block; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-sm); }
 .text { white-space:pre-wrap; overflow-wrap:break-word; font-family:var(--serif); font-size:var(--text-read); line-height:1.65; }
 .guess, .note { color:var(--ink-soft); }
@@ -130,7 +133,7 @@ blockquote.other { margin:var(--s4) 0; padding:var(--s1) 0 var(--s1) var(--s4); 
 blockquote.other cite { display:block; font:600 var(--text-sm)/1.6 var(--sans); font-style:normal; }
 nav.turn { display:flex; flex-wrap:wrap; gap:var(--s2) var(--s4); justify-content:space-between; border-top:1px solid var(--line); margin-top:var(--s8); padding-top:var(--s4); }
 @media (min-width:900px) {
-  .spread { grid-template-columns:1fr 1fr; align-items:start; }
+  .spread:not(.no-scan) { grid-template-columns:1fr 1fr; align-items:start; }
   .scan { position:sticky; top:var(--s4); }
   .scan img { max-height:94vh; width:auto; max-width:100%; }
 }

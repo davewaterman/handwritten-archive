@@ -32,4 +32,6 @@ A family archive, not an app. Warm paper, dark ink, one rust accent. Quiet and r
 | Topic index | Basecoat `tabs`, vertical on desktop, row on a phone that scrolls off the screen's edge, cutting a tab mid-word to show there are more |
 | Bundle | `.folder` with `data-tab="<years>"`, the years from its title ("Undated" if none) |
 | Year filter | `.years`: the year strip (`--text-xs` labels), then Undated and All years buttons; `hidden` until `home.js` runs |
+| No scan to show | `<p class="meta no-scan">` under the page's heading, then `.spread.no-scan`: one column of text |
+| Footer (public version only) | `footer.foot`: one `.meta` line saying who made the site |
 | Facts line | `dl.facts`: serif numbers over sans labels, computed from the index |

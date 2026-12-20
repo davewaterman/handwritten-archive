@@ -1,0 +1,7 @@
+# The invented people whose names the public version replaces.
+people:
+- name: Edith Ashby
+  also: [Edith]
+- name: Otto
+- name: Nina
+- name: Tom
