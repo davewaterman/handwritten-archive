@@ -3,7 +3,7 @@
 {% block main %}<main class="wrap narrow">
 <h1>Ask about his writings</h1>
 {% if ready %}
-<p class="read">Ask what {{ person.name }} wrote about something: a person, a place, a time in his life, an idea. The guide answers only from his pages, quotes him, and links each quote to the page so you can see the paper itself. It can be wrong, so check the page. Nothing you ask is kept.</p>
+<p class="read">Ask what {{ person.name }} wrote about something: a person, a place, a time in his life, an idea. The guide answers only from his pages, quotes him, and links each quote to the page so you can see the paper itself. It can be wrong, so check the page. Nothing you ask is kept.{% if public %} Other people appear only as initials, and the guide won’t say who they are. It can answer a few questions an hour, and a limited number each day.{% endif %}</p>
 <div id="chat"></div>
 <form id="ask">
 <textarea class="textarea" name="question" rows="2" maxlength="1500" placeholder="What did {{ person.name }} write about…" aria-label="Your question" required{% if q %} autofocus{% endif %}>{{ q }}</textarea>

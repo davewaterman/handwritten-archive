@@ -301,7 +301,7 @@ Until launch, only a preview link opens the public version:
 railway run uv run python -m web.invites --preview "Aunt Jo"
 ```
 
-An invite link opens the full version as before. In one browser, the last link opened counts, so open your invite link again to go back. `--revoke` ends both kinds for a person. The guide isn't part of the public version yet.
+An invite link opens the full version as before. In one browser, the last link opened counts, so open your invite link again to go back. `--revoke` ends both kinds for a person. The public version has its own guide, set up under "The public guide" below.
 
 To open the public version to everyone, set `PUBLIC_SITE` to `open` on the Railway service. Search engines may then list the homepage and nothing else. Remove it to close the site again.
 
@@ -370,7 +370,7 @@ uv run archive public --publish
 
 Until you approve a text, the public version goes without it. If it changes afterwards, it needs approving again. Approved texts are checked like everything else: no private name, contact detail or label such as "person A", and no page cited that isn't public. If a page they cite is held back later, nothing is published until you rewrite that sentence and approve it.
 
-The sample questions show only in the family's version until the public version has a guide to answer them.
+The sample questions link to the public guide, and show only while it is set up (see below).
 
 ### The guide
 
@@ -386,3 +386,12 @@ railway up --service site --ci
 ```
 
 The first time, link the folder to the Railway project with `railway link`. Only the code is uploaded: the writings reach the site through `archive site --publish`.
+
+### The public guide
+
+The public version's Ask page reads only the public index (`site/public/`) and the background in it, never the family's. It answers with its own rules: other people are only initials, and it never says or guesses who a set of initials stands for.
+
+- **Its own key.** Set `PUBLIC_ANTHROPIC_API_KEY` on the Railway service, from a separate key in the Anthropic console. If it is missing, or the same as `ANTHROPIC_API_KEY`, the public guide stays off, and the Ask links and sample questions don't show.
+- **$1 a day.** Across all visitors, counted in UTC days from each answer's real token cost, and kept in `public-guide-spend.sqlite` on the volume, so a restart doesn't reset it. Each question first holds a worst case of $0.10, so questions asked together can't pass the cap. Once it is reached, visitors see a friendly message and the day's pages are still searchable. Change the cap with `PUBLIC_GUIDE_DAILY_CAP` (dollars).
+- **5 questions an hour** for each visitor, told apart by the address the host's proxy reports.
+- Nothing visitors ask is stored; the log has only token counts.

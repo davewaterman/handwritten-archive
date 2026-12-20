@@ -12,7 +12,7 @@
 <body>
 {% block header %}<header class="bar"><div class="wrap">
 <span><a class="home" href="/">{{ person.name }}’s writings</a>{% block crumb %}{% endblock %}</span>
-<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a>{% if not public %}<a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endif %}{% endblock %}</nav>
+<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a>{% if guide_on %}<a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endif %}{% endblock %}</nav>
 </div></header>{% endblock %}
 {% block main %}{% endblock %}
 {% if maker %}<footer class="foot"><div class="wrap"><p class="meta">Made by <a href="{{ maker.url }}">{{ maker.name }}</a></p></div></footer>

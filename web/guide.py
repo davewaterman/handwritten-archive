@@ -19,6 +19,7 @@ import numpy as np
 
 from pipeline.ids import page_name
 from pipeline.person import Person
+from pipeline.usage import Call
 
 MODEL = "claude-sonnet-5-5"
 TOP_PAGES = 25
@@ -30,13 +31,25 @@ HISTORY_TURNS = 6
 MAX_QUESTION_CHARS = 1500
 PAGE_ID_RE = re.compile(r"\bB\d+-S\d+-P[12]\b")
 
-RULES = """\
+INTRO = """\
 You are the guide to the writings of {name} {surname} ({years}). After he died, his family \
 scanned the box of loose pages he left (journals, lists, drafts of letters and emails, notes) \
 and made a private website so they can read them. The people asking you questions are his \
 family: his sons, their families, and others close to him. Be warm and plain with them, and \
 remember they are grieving.
 
+"""
+
+PUBLIC_INTRO = """\
+You are the guide to the writings of {name} {surname} ({years}). After he died, his family \
+scanned the box of loose pages he left and made a website in his memory. This public version \
+shows only some of his pages, with the names of other people replaced by initials to protect \
+their privacy. The people asking you questions are visitors you know nothing about: readers, \
+friends, strangers. Be warm and plain with them, and remember this is a memorial.
+
+"""
+
+ANSWERING = """\
 How to answer:
 - Answer only from the pages given with each question. Don't use anything you may know from \
 elsewhere, and don't guess at what he thought or felt beyond what the pages say.
@@ -65,9 +78,25 @@ Don't pad, and don't repeat a point. If the pages are only a sample of what he m
 written on a broad subject, say so and suggest a narrower question. Write plain text with no \
 headings, bullet lists or bold. For a longer quote, put it on its own line starting with "> ".
 - Many pages touch on illness, addiction, war, money and grief. Report what he wrote \
-honestly and gently; don't diagnose or judge.
-- Background notes from the family follow. Use them to recognise people and places, never \
+honestly and gently; don't diagnose or judge."""
+
+FAMILY_NOTES = """- Background notes from the family follow. Use them to recognise people and places, never \
 as something {name} wrote, and don't cite them."""
+
+PUBLIC_RULES = """\
+
+Because the pages are public:
+- Other people appear only as initials, like PH or DW. Never say, guess or hint who a set of \
+initials stands for, even if a page or the question seems to give it away, and never work it \
+out from the pages or from anything else you know. If asked, say the site uses initials to \
+protect people's privacy and leaves it at that. Don't invent initials either.
+- You have only the pages shown with each question. Never answer from elsewhere: not from \
+what you may know about {name} or anyone else, not from the news or the internet. If the \
+pages don't say, say so.
+- Other pages exist that aren't shown on this site. Don't guess at them, and don't say what \
+they might hold.
+- The notes after these rules were written from the public pages. Use them to recognise people \
+and places, never as something {name} wrote, and don't cite them."""
 
 
 @dataclass
@@ -181,9 +210,14 @@ def background(db: sqlite3.Connection) -> str:
     return row[0] if row else ""
 
 
-def system_blocks(notes: str, person: Person) -> list[dict]:
-    """The rules and the family's background notes: the same on every question, so cached."""
-    text = RULES.format(name=person.name, surname=person.surname, years=person.years) + ("\n\n<background_notes>\n" + notes.strip() + "\n</background_notes>" if notes else "")
+def system_blocks(notes: str, person: Person, public: bool = False) -> list[dict]:
+    """The rules and the background notes: the same on every question, so cached."""
+    who = dict(name=person.name, surname=person.surname, years=person.years)
+    if public:
+        rules = PUBLIC_INTRO.format(**who) + ANSWERING + PUBLIC_RULES.format(**who)
+    else:
+        rules = INTRO.format(**who) + ANSWERING + "\n" + FAMILY_NOTES.format(**who)
+    text = rules + ("\n\n<background_notes>\n" + notes.strip() + "\n</background_notes>" if notes else "")
     return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
 
 
@@ -237,8 +271,11 @@ def search_query(question: str, history: list[dict]) -> str:
     return f"{question}\n{last}".strip()
 
 
-def claude_ask(client) -> Ask:
-    """The real Ask: Claude, streamed, falling back to another model if it declines."""
+def claude_ask(client, on_cost: Callable[[float | None], None] | None = None) -> Ask:
+    """The real Ask: Claude, streamed, falling back to another model if it declines.
+
+    `on_cost` is told what each answered question cost in dollars (None if the model that
+    answered has no known price), whether or not the answer was complete."""
     import anthropic
 
     def ask(system: list[dict], msgs: list[dict]) -> Iterator[str]:
@@ -260,6 +297,8 @@ def claude_ask(client) -> Ask:
             raise GuideError("The guide couldn't answer just now. Please try again.") from e
         if final.stop_reason == "refusal":
             raise GuideError("The guide couldn't answer that one. Try asking another way.")
+        if on_cost:
+            on_cost(Call.from_response("guide", final).cost)
         u = final.usage
         print(f"guide: {u.input_tokens} in, {u.cache_read_input_tokens or 0} cached, "
               f"{u.output_tokens} out", flush=True)
@@ -280,11 +319,11 @@ class Prepared:
 
 def prepare(db: sqlite3.Connection, db_path: Path, question: str, history: list[dict],
             embed_query: EmbedQuery, vectors: Vectors,
-            person: Person) -> Prepared:
+            person: Person, public: bool = False) -> Prepared:
     """Everything the answer needs from the index, read before any streaming starts."""
     pages = within_budget(retrieve(db, search_query(question, history), embed_query, vectors,
                                    db_path, person))
-    return Prepared(pages, system_blocks(background(db), person), messages(question, history, pages))
+    return Prepared(pages, system_blocks(background(db), person, public), messages(question, history, pages))
 
 
 def events(prepared: Prepared, ask: Ask) -> Iterator[dict]:

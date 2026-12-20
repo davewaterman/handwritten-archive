@@ -22,6 +22,7 @@ import time
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Callable
 from typing import Protocol
 
 from fastapi import FastAPI, Request
@@ -34,6 +35,7 @@ from jinja2 import Environment, FileSystemLoader
 from pipeline.ids import bundle_name, page_name
 from pipeline.person import NOBODY, Person
 from web import guide, home as homepage, render, search
+from web.spend import DAILY_CAP, SPEND_NAME, Spend
 from web.invites import REVOKED_NAME, YEAR, Revoked, read_preview, read_token
 
 COOKIE = "invite"
@@ -47,6 +49,10 @@ TEMPLATES = Environment(
 TEMPLATES.filters.update(bundle_name=bundle_name, page_name=page_name)
 MODEL = "BAAI/bge-small-en-v1.5"
 QUESTIONS_PER_HOUR = 40
+PUBLIC_QUESTIONS_PER_HOUR = 5  # for each visitor
+PUBLIC_KEY = "PUBLIC_ANTHROPIC_API_KEY"  # the public guide's own, never the family guide's
+CAP_MESSAGE = ("The guide has answered all the questions it can for today. It opens again "
+               "tomorrow. Meanwhile you can search his writings.")
 MAX_ASK_BYTES = 64_000
 MAX_SEARCH_CHARS = 300
 # Every response: never framed by another site, never sniffed as another type, and no
@@ -134,19 +140,40 @@ def _database(data: Path):
 
 def create_app(secret: str, embedder: Embedder | None = None, data: Path | None = None,
                ask: guide.Ask | None = None, secure_cookie: bool = True,
-               public_open: bool = False) -> FastAPI:
+               public_open: bool = False, public_ask: guide.Ask | None = None,
+               spend: Spend | None = None) -> FastAPI:
     """`secure_cookie=False` is only for a copy opened over plain http on this machine.
-    `public_open` shows the public version to everyone without an invite."""
+    `public_open` shows the public version to everyone without an invite. `public_ask` is
+    the public guide's own Claude (by default one made from PUBLIC_ANTHROPIC_API_KEY, and
+    only if that key isn't the family guide's); `spend` counts what it costs each day."""
     public_version = Version(data / PUBLIC_FOLDER if data is not None else None)
 
     def _page(version: Version, template: str, status: int = 200, **values) -> HTMLResponse:
         maker = version.meta("maker") if version.public else None
         return _render(version.person(), template, status, public=version.public,
+                       guide_on=not version.public or public_guide_on(),
                        maker=json.loads(maker) if maker else None, **values)
 
     state: dict = {"embedder": embedder, "ask": ask}
-    vectors = guide.Vectors()
+    vectors, public_vectors = guide.Vectors(), guide.Vectors()
     asked: dict[str, deque] = {}
+    spent = spend if spend is not None else (
+        Spend(data / SPEND_NAME, cap=_cap()) if data is not None and data.is_dir() else None)
+
+    def public_claude() -> Callable[[Callable], guide.Ask] | None:
+        """Makes the public guide's Ask for one question, given what to do with its cost."""
+        if public_ask is not None:
+            return lambda on_cost: public_ask
+        key = os.environ.get(PUBLIC_KEY)
+        if not key or key == os.environ.get("ANTHROPIC_API_KEY"):
+            return None
+        import anthropic
+
+        client = state.setdefault("public_client", anthropic.Anthropic(api_key=key))
+        return lambda on_cost: guide.claude_ask(client, on_cost)
+
+    def public_guide_on() -> bool:
+        return spent is not None and public_claude() is not None
     revoked = Revoked(data / REVOKED_NAME if data is not None else None)
 
     def guide_ask() -> guide.Ask | None:
@@ -161,12 +188,12 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         embed = getattr(model, "query_embed", None) or model.embed
         return list(embed([text]))[0]
 
-    def too_many(name: str) -> bool:
+    def too_many(name: str, limit: int | None = None) -> bool:
         times = asked.setdefault(name, deque())
         now = time.time()
         while times and now - times[0] > 3600:
             times.popleft()
-        if len(times) >= QUESTIONS_PER_HOUR:
+        if len(times) >= (QUESTIONS_PER_HOUR if limit is None else limit):
             return True
         times.append(now)
         return False
@@ -363,18 +390,23 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         version = version_for(request)
         if version is None:
             return refused()
-        if version.public:  # the guide isn't open to the public
-            return missing(version)
         # A suggested question from the homepage: put in the box, never sent on its own.
-        return _page(version, "ask.html", ready=version.ready and guide_ask() is not None,
-                     q=q.strip()[:guide.MAX_QUESTION_CHARS])
+        ready = version.ready and (public_guide_on() if version.public else guide_ask() is not None)
+        return _page(version, "ask.html", ready=ready, q=q.strip()[:guide.MAX_QUESTION_CHARS])
+
+    def visitor_id(request: Request) -> str:
+        """Who is asking, as the host's proxy saw them: the last address it appended."""
+        forwarded = request.headers.get("x-forwarded-for", "")
+        last = forwarded.rsplit(",", 1)[-1].strip()
+        return last or (request.client.host if request.client else "unknown")
 
     @app.post("/ask")
     async def ask_question(request: Request):
         version = version_for(request)
-        if version is None or version.public:
+        if version is None:
             return JSONResponse({"error": "invite link needed"}, status_code=401)
-        if not version.ready or guide_ask() is None:
+        ready = public_guide_on() if version.public else guide_ask() is not None
+        if not version.ready or not ready:
             return JSONResponse({"error": "The guide isn't set up yet."}, status_code=503)
         if int(request.headers.get("content-length") or 0) > MAX_ASK_BYTES:
             return JSONResponse({"error": "bad request"}, status_code=413)
@@ -394,6 +426,8 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             return JSONResponse({"error": "Ask a question."}, status_code=400)
         if len(question) > guide.MAX_QUESTION_CHARS:
             return JSONResponse({"error": "That question is too long."}, status_code=400)
+        if version.public:
+            return public_answer(request, version, question, history)
         if too_many(version.name):
             return JSONResponse(
                 {"error": "That's a lot of questions for one hour. Please try again later."},
@@ -406,6 +440,50 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         def lines():
             for event in guide.events(prepared, state["ask"]):
                 yield json.dumps(event) + "\n"
+
+        return StreamingResponse(
+            lines(), media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    def public_answer(request: Request, version: Version, question: str, history: list):
+        """A visitor's question: held to the day's spending cap and to their own hourly limit."""
+        if not spent.reserve():  # the cap is the same for everyone, so it comes first
+            return JSONResponse({"error": CAP_MESSAGE}, status_code=503)
+        if too_many(f"public:{visitor_id(request)}", PUBLIC_QUESTIONS_PER_HOUR):
+            spent.release()
+            return JSONResponse(
+                {"error": "That's all the questions for this hour. Please come back later, "
+                          "or search his writings in the meantime."},
+                status_code=429,
+            )
+        try:
+            with _database(version.data) as db:
+                prepared = guide.prepare(db, version.data / DB_NAME, question, history, embed_query,
+                                         public_vectors, version.person(), public=True)
+        except BaseException:
+            spent.release()
+            raise
+        counted = []
+
+        def count(cost: float | None) -> None:
+            # A model with no known price is charged as the worst case.
+            counted.append(spent.reserve_each if cost is None else cost)
+            spent.add(counted[-1])
+
+        answer = public_claude()(count)
+
+        def lines():
+            streamed = False
+            try:
+                for event in guide.events(prepared, answer):
+                    streamed = streamed or "text" in event
+                    yield json.dumps(event) + "\n"
+            finally:
+                # An answer cut off part-way was still paid for, though its cost never arrived.
+                if streamed and not counted:
+                    spent.add(spent.reserve_each)
+                spent.release()
 
         return StreamingResponse(
             lines(), media_type="application/x-ndjson",
@@ -451,6 +529,14 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         }
 
     return app
+
+
+def _cap() -> float:
+    """The public guide's daily cap in dollars: $1, unless PUBLIC_GUIDE_DAILY_CAP lowers or raises it."""
+    try:
+        return float(os.environ.get("PUBLIC_GUIDE_DAILY_CAP", ""))
+    except ValueError:
+        return DAILY_CAP
 
 
 def _int(value: str) -> int | None:

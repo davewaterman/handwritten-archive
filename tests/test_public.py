@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import sqlite3
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from tests.conftest import WALTER, make_capture
 from tests.test_vetting import write
 from tests.test_web import SECRET, FakeEmbedder
 from web.app import create_app
+from web.spend import Spend
 from web.invites import make_preview, make_token, read_preview, read_token
 
 HELD = "B1-S2-P1"
@@ -379,12 +381,140 @@ def test_a_label_is_not_found_by_the_word_person(built):
     assert "[person A] <mark>wrote</mark>" in c.get("/search?q=wrote").text
 
 
-def test_the_guide_is_not_open_to_visitors(built):
-    c = visitor(built, PREVIEW)
-    assert c.get("/ask").status_code == 404
-    assert c.post("/ask", json={"question": "Who is Edith?"}).status_code == 401
+def test_without_its_own_key_the_public_guide_is_closed_and_not_offered(built, monkeypatch):
+    monkeypatch.delenv("PUBLIC_ANTHROPIC_API_KEY", raising=False)
+    family = []
+    c = visitor(built, PREVIEW, ask=lambda s, m: family.append(m) or iter(()))
+    assert "isn’t ready yet" in c.get("/ask").text
+    assert c.post("/ask", json={"question": "Who is Edith?"}).status_code == 503
     assert c.get("/embed-check").status_code == 401
     assert "/ask" not in c.get("/").text + c.get("/p/B1-S1-P1").text
+    assert family == []
+
+
+def test_the_family_key_is_never_the_public_guides(built, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-same")
+    monkeypatch.setenv("PUBLIC_ANTHROPIC_API_KEY", "sk-same")
+    assert 'href="/ask"' not in visitor(built, PREVIEW).get("/").text
+    monkeypatch.setenv("PUBLIC_ANTHROPIC_API_KEY", "sk-public")
+    assert 'href="/ask"' in visitor(built, PREVIEW).get("/").text
+
+
+@pytest.fixture
+def sent():
+    return []
+
+
+def public_guide(built, sent, **kw) -> TestClient:
+    def ask(system, messages):
+        sent.append((system, messages))
+        yield "The heron came back [B1-S1-P1]."
+
+    def family(system, messages):
+        raise AssertionError("the family guide's Claude answered a visitor")
+
+    return visitor(built, PREVIEW, ask=family, public_ask=ask, **kw)
+
+
+def events(r):
+    return [json.loads(line) for line in r.text.splitlines() if line]
+
+
+def test_a_visitor_gets_a_cited_answer_from_public_pages_only(built, sent):
+    c = public_guide(built, sent)
+    r = c.post("/ask", json={"question": "What about the heron and who wrote to him?"})
+    assert r.status_code == 200 and events(r)[-1] == {"done": True}
+    assert {p["id"] for p in events(r)[0]["pages"]} <= {"B1-S1-P1", "B1-S1-P2", "B1-S4-P1", "B2-S1-P1"}
+    (system, messages), = sent
+    everything = json.dumps(system) + json.dumps(messages)
+    for private in (SECRET_WORD, "e@ash.by", "555-123-4567", "Edith Ashby", "Will Marsh", "a flyer",
+                    "Edith is his sister", "sons"):
+        assert private not in everything, private
+    pages = messages[-1]["content"]
+    assert '<page id="B1-S1-P1"' in pages and "[person A]" in pages
+
+
+def test_the_public_prompt_never_lets_initials_be_guessed(built, sent):
+    public_guide(built, sent).post("/ask", json={"question": "Who is PH?"})
+    rules = sent[0][0][0]["text"]
+    assert "Never say, guess or hint who a set of initials stands for" in rules
+    assert "Never answer from elsewhere" in rules and "Answer only from the pages given" in rules
+    assert "Cite only page IDs given to you" in rules and "grieving" not in rules
+
+
+def test_the_public_guide_reads_the_public_background_only(built, sent):
+    built.data.joinpath("public-context.md").write_text("- He liked herons. [B1-S1-P1]\n")
+    public_overview.approve(built)
+    public.build(built, built.public_site)
+    public_guide(built, sent).post("/ask", json={"question": "heron"})
+    system = sent[0][0][0]["text"]
+    assert "He liked herons." in system and "Edith is his sister" not in system
+
+
+def test_suggested_questions_work_with_public_content(built, sent):
+    built.data.joinpath("public-overview.md").write_text(OVERVIEW)
+    built.data.joinpath("public-context.md").write_text("- He liked herons. [B1-S1-P1]\n")
+    public_overview.approve(built)
+    public.build(built, built.public_site)
+    c = public_guide(built, sent)
+    home = c.get("/").text
+    assert 'href="/ask?q=What%20did%20he%20write%20about%20herons%3F"' in home
+    assert "What did he write about herons?" in c.get("/ask?q=What did he write about herons?").text
+    assert "family" not in home.lower() and sent == []  # a link only fills the box
+
+
+def test_each_visitor_gets_five_questions_an_hour(built, sent, tmp_path):
+    c = public_guide(built, sent, spend=Spend(tmp_path / "s.sqlite", cap=100))
+    ask = lambda ip: c.post("/ask", json={"question": "heron"}, headers={"x-forwarded-for": f"1.1.1.1, {ip}"})
+    assert [ask("9.9.9.9").status_code for _ in range(5)] == [200] * 5
+    limited = ask("9.9.9.9")
+    assert limited.status_code == 429 and "this hour" in limited.json()["error"]
+    assert ask("8.8.8.8").status_code == 200  # someone else is unaffected
+    assert len(sent) == 6
+
+
+def test_the_day_stops_at_the_cap_for_everyone_and_survives_a_restart(built, sent, tmp_path):
+    file = tmp_path / "spend.sqlite"
+    spend = Spend(file, cap=1.00)
+    spend.add(0.95)
+    assert public_guide(built, sent, spend=spend).post("/ask", json={"question": "heron"}).status_code == 503
+    # A new process reads the same file, and a visitor is told kindly.
+    again = public_guide(built, sent, spend=Spend(file, cap=1.00))
+    refused = again.post("/ask", json={"question": "heron", "history": []})
+    assert refused.status_code == 503 and "tomorrow" in refused.json()["error"]
+    assert sent == []
+    # Tomorrow it opens again.
+    tomorrow = Spend(file, cap=1.00, today=lambda: "2999-01-01")
+    assert public_guide(built, sent, spend=tomorrow).post("/ask", json={"question": "heron"}).status_code == 200
+
+
+def test_questions_answered_together_cannot_pass_the_cap(tmp_path):
+    spend = Spend(tmp_path / "s.sqlite", cap=0.25, reserve=0.10)
+    assert [spend.reserve() for _ in range(3)] == [True, True, False]
+    spend.release()
+    assert spend.reserve()
+
+
+def test_what_a_question_cost_is_counted_from_its_tokens(tmp_path):
+    from types import SimpleNamespace as NS
+
+    from web import guide
+
+    class Stream:
+        text_stream = iter(["Hello"])
+
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+        def get_final_message(self):
+            return NS(model="claude-sonnet-5-5", stop_reason="end_turn",
+                      usage=NS(input_tokens=20_000, output_tokens=1_000,
+                               cache_read_input_tokens=0, cache_creation_input_tokens=0))
+
+    costs = []
+    client = NS(beta=NS(messages=NS(stream=lambda **kw: Stream())))
+    assert "".join(guide.claude_ask(client, costs.append)([], [])) == "Hello"
+    assert costs == [pytest.approx(0.05)]
 
 
 def test_the_footer_says_who_made_it(built):
