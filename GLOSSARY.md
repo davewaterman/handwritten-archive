@@ -148,6 +148,10 @@ _Avoid_: Screening, moderation, review
 The outcome of vetting: `public`, `held back`, or `unsure`. A doubtful page is unsure and waits for the curator, except an incidental page, which is held back. The curator's own decision on a page comes first. A page with no verdict, or one changed since, is private.
 _Avoid_: Rating, status
 
+**Decision**:
+The curator's own verdict on one page, `public` or `held back`, made on the decision page (`archive decide`) or by hand. Kept in `data/public-decisions.yaml`. It settles that page only and isn't a rule.
+_Avoid_: Review (that's correcting a transcription), approval
+
 **Public text**:
 A page's transcription with each private person's name as a label and contact details removed. Made from the transcription by rule, never edited.
 _Avoid_: Redacted copy, sanitised text

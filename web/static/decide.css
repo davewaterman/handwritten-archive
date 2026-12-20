@@ -1,0 +1,18 @@
+/* The curator's decision page (web/decide.py), never part of the site. Tokens: tokens.css. */
+main.decide { padding-block:var(--s4) 0; }
+.question { margin-bottom:var(--s4); }
+.question p + p { margin-top:var(--s1); }
+.question .ask { font-family:var(--serif); font-size:var(--text-h3); }
+.panes { display:grid; gap:var(--s6); }
+.panes section > .meta { margin-bottom:var(--s2); }
+.panes img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:var(--r-sm); }
+.panes mark { background:var(--panel-edge); }
+.keys { position:sticky; bottom:0; display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center; padding-block:var(--s3); background:var(--paper); border-top:1px solid var(--line); }
+.keys kbd { opacity:.7; font:inherit; }
+/* Side by side, each scrolling by itself, so the question and the keys are always in view. */
+@media (min-width:900px) {
+  body:has(main.decide) { height:100vh; display:flex; flex-direction:column; }
+  main.decide { flex:1; min-height:0; width:100%; display:flex; flex-direction:column; }
+  .panes { flex:1; min-height:0; grid-template-columns:1fr 1fr; }
+  .panes section { overflow:auto; min-height:0; }
+}

@@ -170,7 +170,23 @@ Claude checks every page against each rule. If it has a doubt, the page is **uns
 
 It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs about half a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
 
-To hold one page back yourself, add it to `data/public-decisions.yaml`. It settles that page only and isn't treated as a rule:
+### Decide the unsure pages
+
+Do [List the people](#list-the-people) first, since this page shows the public text. Then:
+
+```
+uv run archive decide
+```
+
+Open the address it prints. It shows every unsure page, then 20 pages picked at random from the ones called public, one at a time: the scan, the public text with the questionable words highlighted, Claude's reason, and the question for you. Press **P** for public, **H** to hold back, **S** to skip, **B** to go back.
+
+Each decision is saved at once in `data/public-decisions.yaml` and comes before Claude's verdict, so you can stop and start again where you left off. An unsure page you skip stays private; a sample page you skip still counts as public. A decision to publish lasts until the page changes; one to hold back lasts for good.
+
+If the sample turns up a page that shouldn't be public, tighten the rules, run `archive vet` and then `archive decide` again: you get a new sample. The decision page only runs on your machine and is left out of the site's image.
+
+If it says a scan can't be opened and your scans are on an external drive, macOS may be blocking the terminal. Start the command from a terminal on the Mac itself and allow access if asked. Over SSH, first turn on "Allow full disk access for remote users" in System Settings, General, Sharing, Remote Login, then reconnect.
+
+You can also hold a page back by hand. It settles that page only and isn't treated as a rule:
 
 ```yaml
 B3-S17-P1: {verdict: held back, why: "could hurt someone"}

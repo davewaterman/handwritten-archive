@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Public or held back{% endblock %}
+{% block header %}{% endblock %}
+{% macro tally(all) %}{{ all|select("equalto", "public")|list|length }} public, {{ all|select("equalto", "held back")|list|length }} held back, {{ all|select("none")|list|length }} not decided{% endmacro %}
+{% block main %}<main class="wrap narrow">
+<h1>{{ "End of the list" if left or unchecked else "All decided" }}</h1>
+<p>Unsure pages: {{ tally(unsure) }}.</p>
+<p>Sample of public pages: {{ tally(sample) }}.</p>
+{% if bad %}<p>The sample held {{ bad|length }} that shouldn’t be public: {% for p in bad %}<a href="/page/{{ p }}">{{ p|page_name }}</a>{{ "; " if not loop.last }}{% endfor %}. Others like {{ "it" if bad|length == 1 else "them" }} may be among the rest, so tighten the public rules, run <code>archive vet</code>, then <code>archive decide</code> for a new sample.</p>{% endif %}
+{% if unvetted %}<p>{{ unvetted }} more {{ "page has" if unvetted == 1 else "pages have" }} no up-to-date vetting result, so {{ "it stays" if unvetted == 1 else "they stay" }} private. Run <code>archive vet</code>, then <code>archive decide</code> again.</p>{% endif %}
+{% macro listed(ids) %}<ul class="rows">{% for p in ids %}<li><a class="row" href="/page/{{ p }}">{{ p|page_name }}</a></li>{% endfor %}</ul>{% endmacro %}
+{% if left %}<h2>Not decided</h2>
+<p>These stay private until you decide.</p>
+{{ listed(left) }}{% endif %}
+{% if unchecked %}<h2>Not checked</h2>
+<p>These are from the sample. They count as public unless you hold them back.</p>
+{{ listed(unchecked) }}{% endif %}
+</main>{% endblock %}

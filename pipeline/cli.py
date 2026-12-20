@@ -441,6 +441,26 @@ def cmd_vet(args: argparse.Namespace, paths: Paths) -> int:
     return 1 if report.failed else 0
 
 
+def cmd_decide(args: argparse.Namespace, paths: Paths) -> int:
+    import uvicorn
+
+    from pipeline.initials import InitialsError
+    from pipeline.vetting import VettingError
+    from web.decide import create_app
+
+    real = [b for b, d in bundles_file.load(paths.bundles_file).items() if not (d or {}).get("sample")]
+    try:
+        app = create_app(paths, real, person.load(paths.person_file))
+    except (VettingError, InitialsError) as e:
+        print(f"decide: {e}", file=sys.stderr)
+        return 1
+    print(f"Open http://127.0.0.1:{args.port}/\n"
+          f"Each decision is saved at once in {paths.decisions_file}. Press Ctrl-C to stop.",
+          flush=True)
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
 def cmd_sample(args: argparse.Namespace, paths: Paths) -> int:
     import os
     import secrets
@@ -544,6 +564,9 @@ def main(argv: list[str] | None = None) -> int:
     some.add_argument("--sample", type=int, metavar="N",
                       help="Only N pages picked at random, to see results and the cost of the rest")
 
+    y = sub.add_parser("decide", help="Decide the unsure pages, and check a sample of the public ones")
+    y.add_argument("--port", type=int, default=8001)
+
     e = sub.add_parser("sample", help="Run the site on this machine with an invented archive")
     e.add_argument("--port", type=int, default=8000)
 
@@ -587,6 +610,8 @@ def run(args: argparse.Namespace, paths: Paths) -> int:
         return cmd_drive(args, paths)
     if args.command == "vet":
         return cmd_vet(args, paths)
+    if args.command == "decide":
+        return cmd_decide(args, paths)
     if args.command == "site":
         return cmd_site(args, paths)
     if args.command == "title":
