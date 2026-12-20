@@ -10,3 +10,8 @@ docs
 **/__pycache__
 .env
 .env.*
+# The curator's decision page shows private pages, so it never leaves their machine.
+web/decide.py
+web/static/decide.css
+web/templates/decide.html
+web/templates/decided.html

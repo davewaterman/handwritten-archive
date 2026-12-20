@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ id|page_name }} · Public or held back{% endblock %}
+{% block header %}<link rel="stylesheet" href="/static/decide.css">
+<header class="bar"><div class="wrap">
+<span><span class="home">{{ id|page_name }}</span> <span class="crumb">{{ date or "Undated" }}{% if tags %} · {{ tags|join(", ") }}{% endif %}</span></span>
+<span class="meta">{{ "Sample of public pages" if sample else "Unsure pages" }}: {{ number }} of {{ total }}</span>
+</div></header>{% endblock %}
+{% block main %}<main class="wrap decide">
+<div class="question">
+{% if changed %}<p role="status"><strong>Not saved:</strong> the page or this tab was out of date. Please decide again.</p>{% endif %}
+{% if result.check %}<p class="ask">{{ result.check }}</p>{% endif %}
+<p class="{{ 'meta' if result.check else 'ask' }}">{{ result.reason }}</p>
+{% if missing %}<p class="meta">Not in the text below, so look at the scan{% if redacted %} (or it was removed){% endif %}: {% for m in missing %}“{{ m }}”{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+{% if not_ready %}<p class="meta"><strong>This is the original text.</strong> There is no public text yet: {{ not_ready }}.</p>{% endif %}
+</div>
+<div class="panes">
+<section tabindex="0" aria-label="Scan">
+<p class="meta">{% if scan_problem %}{{ scan_problem }}{% elif show_scan %}The public would see this scan.{% else %}The public wouldn’t see this scan.{% endif %}</p>
+{% if not scan_problem %}<a href="/scan/{{ id }}.jpg" target="_blank" title="Open full size"><img src="/scan/{{ id }}.jpg" alt="Scan of {{ id|page_name }}"></a>{% endif %}
+</section>
+<section tabindex="0" aria-label="{{ 'Original text' if not_ready else 'Public text' }}" id="words">
+<p class="meta">{{ "Original text" if not_ready else "Public text" }}</p>
+{{ body }}
+</section>
+</div>
+<form method="post" action="/page/{{ id }}" class="keys">
+<input type="hidden" name="page" value="{{ fingerprint }}"><input type="hidden" name="token" value="{{ token }}">
+<button class="btn" data-key="p" name="verdict" value="public">Public <kbd>P</kbd></button>
+<button class="btn" data-key="h" name="verdict" value="held-back">Hold back <kbd>H</kbd></button>
+<a class="btn" data-variant="outline" data-key="s" href="{{ skip }}">Skip <kbd>S</kbd></a>
+{% if before %}<a class="btn" data-variant="outline" data-key="b" href="/page/{{ before }}">Back <kbd>B</kbd></a>{% endif %}
+<span class="meta">{% if decided %}You decided: {{ decided }}.{% elif sample %}Vetted as public, not checked yet.{% else %}Not decided, so private.{% endif %}</span>
+</form>
+</main>
+<script>
+const first = document.querySelector("#words mark");
+const find = () => first && first.scrollIntoView({block: "center", behavior: "instant"});
+history.scrollRestoration = "manual";
+find();
+addEventListener("load", find);  // on a narrow screen the scan above moves the words as it loads
+let sent = false;
+document.addEventListener("keydown", e => {
+  // A key held down must not decide the pages that follow.
+  if (e.repeat || sent || e.metaKey || e.ctrlKey || e.altKey) return;
+  const button = document.querySelector(`[data-key="${CSS.escape(e.key.toLowerCase())}"]`);
+  if (button) { sent = true; button.click(); }
+});
+addEventListener("pageshow", () => { sent = false; });
+</script>{% endblock %}
