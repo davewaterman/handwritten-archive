@@ -1,4 +1,8 @@
-"""A page's public text: private people as initials, contact details removed.
+"""A page's public text: private people as labels, contact details removed.
+
+A private person becomes "[person A]", lettered in the order people appear on that page.
+The letters start again on every page, so they can't be used to follow someone from page
+to page: initials could, and anyone who knew the family could read them.
 
 `archive redact` writes every page's public text to `redacted/` in the files folder, laid
 out like the transcriptions. That folder is rebuilt from the writings and `initials.yaml`,
@@ -25,7 +29,8 @@ import yaml
 from pipeline import bundles as bundles_file
 from pipeline.config import Paths
 from pipeline.drive import display_name
-from pipeline.initials import BundleFound, InitialsError, People, is_kin, load_found, make_page, one_line, pages, spread
+from pipeline.initials import (BundleFound, InitialsError, People, is_kin, load_found, make_page, one_line,
+                               pages, spread)
 from pipeline.person import Person
 from pipeline.person import load as load_person
 from pipeline.transcription import split
@@ -55,6 +60,45 @@ ADDRESS_RE = re.compile(
     r"|P\.?\s?O\.?\s+Box\s+\d+)")
 
 
+# Stands for a label until the whole text is done, so that its brackets aren't taken for our marks.
+LABEL_RE = re.compile("\ue000([A-Z]+)\ue001")
+
+KEPT = -1  # in place of a person: the name stays as written
+
+
+class Labels:
+    """The letters given to the people on one page, in the order they come up."""
+
+    def __init__(self) -> None:
+        self._letters: dict[int, str] = {}
+
+    def mark(self, person: int) -> str:
+        if person not in self._letters:
+            n, letters = len(self._letters) + 1, ""
+            while n:  # A to Z, then AA
+                n, rest = divmod(n - 1, 26)
+                letters = chr(ord("A") + rest) + letters
+            self._letters[person] = letters
+        return f"\ue000{self._letters[person]}\ue001"
+
+
+def _write_labels(text: str) -> str:
+    """"[person A]", or "person A" where it is in brackets already: "[person A?]"."""
+    opened: list[int] = []
+    spans = []  # of each pair of brackets
+    for m in re.finditer(r"[\[\]]", text):
+        if m[0] == "[":
+            opened.append(m.start())
+        elif opened:
+            spans.append((opened.pop(), m.start()))
+
+    def label(m: re.Match) -> str:
+        inside = any(start < m.start() < end for start, end in spans)
+        return f"person {m[1]}" if inside else f"[person {m[1]}]"
+
+    return LABEL_RE.sub(label, text)
+
+
 def _with_marks(matched: str, shown: str) -> str:
     """What replaces `matched`, keeping a mark that began before it or ends after it:
     "[Edith?] Ashby" was matched from "Edith", so its bracket still has to be closed."""
@@ -80,20 +124,21 @@ class Redactor:
     def __init__(self, people: People, found: dict[str, BundleFound], subject: Person):
         self.known = people.known()
         self.found = found
-        # Written form → what stands for it. A public figure's stands for itself, so that
-        # a private name inside it isn't replaced.
-        self._anywhere = {one_line(n): one_line(n) for n in people.public}
-        self._on_page: dict[str, dict[str, str]] = {}
-        for p in reversed(people.people):  # a name two people share goes to the first listed
+        # Written form → whose it is, as a place in the list. A public figure's is kept, so
+        # that a private name inside it isn't replaced.
+        self._anywhere = {one_line(n): KEPT for n in people.public}
+        self._on_page: dict[str, dict[str, int]] = {}
+        for who, p in reversed(list(enumerate(people.people))):  # a name two people share goes to the first listed
             for name in p.names:
                 if name in p.only_on:
                     for pid in p.only_on[name]:
-                        self._on_page.setdefault(pid, {})[one_line(name)] = p.shown
+                        self._on_page.setdefault(pid, {})[one_line(name)] = who
                 else:
-                    self._anywhere[one_line(name)] = p.shown
+                    self._anywhere[one_line(name)] = who
         # The subject keeps his name, and a surname alone is as likely his as a relative's.
         for name in (subject.name, subject.surname, f"{subject.name} {subject.surname}", subject.full_name):
-            self._anywhere[one_line(name)] = one_line(name)
+            self._anywhere[one_line(name)] = KEPT
+        self._kept = {n.casefold() for n, who in self._anywhere.items() if who == KEPT}
         names = {*self._anywhere, *(n for here in self._on_page.values() for n in here)}
         forms = sorted(names | {n.upper() for n in names}, key=len, reverse=True)
         body = "|".join(spread(n) for n in forms)
@@ -131,11 +176,20 @@ class Redactor:
         missing = sorted({n["text"] for n in found.names
                           if n["page"] == pid and n["text"].casefold() not in self.known
                           and not is_kin(n["text"])})
-        return f"not on the list: {', '.join(missing)}" if missing else None
+        if missing:
+            return f"not on the list: {', '.join(missing)}"
+        # Listed, but as someone's on other pages only: it would be left showing here.
+        showing = sorted({n["text"] for n in found.names if n["page"] == pid and not n["public"] and not is_kin(n["text"])
+                          and one_line(n["text"]).casefold() not in self._kept
+                          and self.redact(n["text"], pid) == n["text"]})
+        return f"add this page to `only_on` for: {', '.join(showing)}" if showing else None
 
-    def redact(self, text: str, pid: str | None = None, any_case: bool = False) -> str:
-        """`text` with names as initials and contact details removed. With a page ID, names
-        that count on that page only are replaced too."""
+    def redact(self, text: str, pid: str | None = None, any_case: bool = False,
+               labels: Labels | None = None) -> str:
+        """`text` with names as labels and contact details removed. With a page ID, names
+        that count on that page only are replaced too. Pass the same `labels` for each
+        text of one page, so that a person has one letter on it."""
+        labels = labels or Labels()
         out = self._remove_details(text, pid)
         if self._names is None:
             return out
@@ -149,14 +203,16 @@ class Redactor:
             words = one_line(written)
             for table in tables:
                 if any_case:
-                    shown = table.get(words.casefold())
+                    who = table.get(words.casefold())
                 else:  # as written, or the whole name in capitals
-                    shown = table.get(words) or (words.isupper() and self._capitals(table).get(words))
-                if shown:
-                    return written if shown.casefold() == words.casefold() else _with_marks(written, shown)
+                    who = table.get(words)
+                    if who is None and words.isupper():
+                        who = self._capitals(table).get(words)
+                if who is not None:
+                    return written if who == KEPT else _with_marks(written, labels.mark(who))
             return None
 
-        def initials(m: re.Match) -> str:
+        def replace(m: re.Match) -> str:
             whole = m[0]
             if (shown := look_up(whole)) is not None:
                 return shown
@@ -166,13 +222,13 @@ class Redactor:
                 if re.match(r"[^\W_]{2}", whole[end - 1 : end + 1]):
                     continue  # not a word's end
                 if (shown := look_up(whole[:end])) is not None:
-                    return shown + pattern.sub(initials, whole[end:])
+                    return shown + pattern.sub(replace, whole[end:])
             first = re.match(r"[^\W_]+|.", whole, re.DOTALL).end()
-            return whole[:first] + pattern.sub(initials, whole[first:])
+            return whole[:first] + pattern.sub(replace, whole[first:])
 
-        return pattern.sub(initials, out)
+        return _write_labels(pattern.sub(replace, out))
 
-    def _capitals(self, table: dict[str, str]) -> dict[str, str]:
+    def _capitals(self, table: dict[str, int]) -> dict[str, int]:
         if table is not self._anywhere:
             return {n.upper(): s for n, s in table.items()}
         if not hasattr(self, "_anywhere_capitals"):
@@ -189,14 +245,24 @@ class Redactor:
         out = ADDRESS_RE.sub(REMOVED["address"], out)
         return PHONE_RE.sub(REMOVED["phone"], out)
 
+    def title(self, details: dict) -> str | None:
+        """A bundle's public title: the curator's `public_title`, else its own title if that
+        names nobody. None if it does, since a label would say nothing there."""
+        chosen = details.get("public_title")
+        title = chosen or display_name(details)
+        return title if title and self.redact(str(title), any_case=True) == str(title) else None
+
     def page(self, pid: str, fm: dict, text: str) -> PublicPage:
         new = dict(fm)
-        new["tags"] = [self.redact(str(t), pid, any_case=True) for t in fm.get("tags") or []]
+        labels = Labels()
+        body = self.redact(text, pid, labels=labels)  # first, so that the letters follow the text
+        # A tag with a name in it is dropped: tags are for finding pages, and a label finds nothing.
+        tags = [str(t) for t in fm.get("tags") or []]
+        new["tags"] = [t for t in tags if self.redact(t, pid, any_case=True) == t]
         for key in ("date_estimate", "page_number"):
             if fm.get(key) is not None:
-                new[key] = self.redact(str(fm[key]), pid)
-        body = self.redact(text, pid)
-        redacted = (body != text or new["tags"] != [str(t) for t in fm.get("tags") or []]
+                new[key] = self.redact(str(fm[key]), pid, labels=labels)
+        redacted = (body != text or new["tags"] != tags
                     or any(new.get(k) != str(fm[k]) for k in ("date_estimate", "page_number")
                            if fm.get(k) is not None))
         described = bool(fm.get("incidental")) or fm.get("kind") in DESCRIBED_KINDS
@@ -211,6 +277,7 @@ class RedactReport:
     redacted: int = 0
     scans_off: int = 0
     not_ready: dict[str, str] = field(default_factory=dict)
+    untitled: list[str] = field(default_factory=list)  # bundles whose title names someone
 
 
 def build(paths: Paths) -> RedactReport:
@@ -229,8 +296,10 @@ def build(paths: Paths) -> RedactReport:
         folder = paths.transcriptions / bundle
         if bundle.startswith("X") or not folder.is_dir():
             continue
-        title = display_name(details or {})
-        titles[bundle] = {"title": redactor.redact(title, any_case=True) if title else None}
+        details = details or {}
+        titles[bundle] = {"title": redactor.title(details)}
+        if titles[bundle]["title"] is None and (details.get("public_title") or display_name(details)):
+            report.untitled.append(bundle)
         (tmp / "transcriptions" / bundle).mkdir(parents=True)
         for p in pages(paths.transcriptions, bundle):
             fm, text = split((folder / f"{p.id}.md").read_text())

@@ -12,7 +12,7 @@ Data folder (a private git repo)
   bundles.yaml                      bundle ID → label, title, notes
   context.md                        people, places and habits, to help the model read
   overview.md                       the homepage's introduction
-  initials.yaml                     initials for each private person in the public version
+  initials.yaml                     the private people named, and every way each is written
   names-found/B3.json               names and contact details found on each page
   publish.yaml                      which Railway project to publish to
   public-rules.md                   what strangers may see, in the curator's words

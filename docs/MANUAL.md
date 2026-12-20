@@ -187,20 +187,17 @@ Two models read every page for names and contact details (about $10 and fifteen 
 ```yaml
 people:
 - name: Edith Ashby
-  initials: EA
   also: [Edith, Edie]
 - name: Otto
-  initials: null
 public:
 - Johnny Cash
 ```
 
-- Fill in `initials` where it is `null` and you know them. Until you do, the first letter is used.
-- `also` is every way the person is written. If two entries are the same person, merge them by moving the names into one `also`.
-- `only_on` lists the pages where a name counts as theirs, for a name that is also a word or a place ("Will", "Rosa") or is shared with someone else. On any other page it is left alone.
+- `also` is every way the person is written, including their initials if the pages use them. If two entries are the same person, merge them by moving the names into one `also`.
+- `only_on` lists the pages where a name counts as theirs, for a name that is also a word or a place ("Will", "Rosa") or is shared with someone else. On any other page it is left alone. An empty list, `T: []`, means the bare name never counts: use it for someone only written "Dr. T".
 - Names under `public` are left as they are. Move one into `people` to have it replaced.
 
-Run it again after correcting or adding pages. It reads only those, and adds new names without changing anything you edited.
+Run it again after correcting or adding pages. It reads only those, and adds new names without changing anything you edited. To read every page again, after a change to the prompt, delete `data/names-found/` first; that costs the full amount.
 
 ### Make the public text
 
@@ -208,9 +205,13 @@ Run it again after correcting or adding pages. It reads only those, and adds new
 uv run archive redact
 ```
 
-Rebuilds `redacted/` in your files folder from the transcriptions and the list: each page's public text, and the bundles' public titles. It takes seconds and uses no model. Each page's frontmatter says whether anything was replaced (`redacted`) and whether its scan may be shown (`show_scan`). A scan is left off if its page was redacted, or if the page is only described and not transcribed, since its scan may name people the text doesn't.
+Rebuilds `redacted/` in your files folder from the transcriptions and the list: each page's public text, and the bundles' public titles. It takes seconds and uses no model.
 
-A page that has changed since it was read for names, or has a name missing from the list, gets no public text. The command lists those pages.
+A private person becomes `[person A]`, `[person B]` and so on, in the order they appear on the page. The letters start again on every page, so nobody can be followed from one page to the next. A tag that names someone is dropped. So is a bundle title that does: the command lists those bundles, and you can give each a `public_title` in `bundles.yaml`.
+
+Each page's frontmatter says whether anything was replaced (`redacted`) and whether its scan may be shown (`show_scan`). A scan is left off if its page was redacted, or if the page is only described and not transcribed, since its scan may name people the text doesn't.
+
+A page that has changed since it was read for names, has a name missing from the list, or names someone whose `only_on` leaves that page out, gets no public text. The command lists those pages.
 
 ---
 

@@ -60,7 +60,7 @@ class Paths:
 
     @property
     def initials_file(self) -> Path:
-        """The initials that stand for each private person in the public version."""
+        """The private people named, whose names are replaced in the public version."""
         return self.data / "initials.yaml"
 
     @property
