@@ -11,6 +11,9 @@ counts is private: ask `verdict`, which never says "public" otherwise.
 
 The curator's own decisions are in `public-decisions.yaml`, page ID to verdict,
 and come before any result. They settle that page only.
+
+Incidental pages are held back without being read, unless the curator decides
+otherwise: nothing of the subject's is on them, so a visitor loses nothing.
 """
 
 from __future__ import annotations
@@ -172,16 +175,10 @@ def load_pages(paths: Paths, bundles: Iterable[str]) -> list[Page]:
     return [p for f in files if (p := load_page(f, paths.scans))]
 
 
-def settle(answer: Answer, incidental: bool = False) -> Verdict:
+def settle(answer: Answer) -> Verdict:
     """The verdict to record. Quoting something from a page called public is a
-    doubt left unsaid, so that is unsure.
-
-    A doubtful incidental page is held back: nothing of the subject's is on it,
-    so it isn't worth the curator's time."""
-    doubtful = answer.verdict == "unsure" or (answer.verdict == "public" and answer.passages)
-    if not doubtful:
-        return answer.verdict
-    return "held back" if incidental else "unsure"
+    doubt left unsaid, so that is unsure."""
+    return "unsure" if answer.verdict == "public" and answer.passages else answer.verdict
 
 
 def load_decisions(file: Path) -> dict[str, dict]:
@@ -215,12 +212,14 @@ def verdict(page: Page, result: dict | None, system: str,
     "public" means it may be shown.
 
     A decision to hold a page back lasts. One to publish it lasts until the page
-    changes."""
+    changes. Without one, an incidental page is held back whatever its result says."""
     if decision and decision["verdict"] == "held back":
         return "held back"
     fingerprint = page.fingerprint()
     if decision and decision["page"] == fingerprint:
         return "public"
+    if page.kind == "incidental":
+        return "held back"
     if not result or result["page"] != fingerprint or result["rules"] != rules_fingerprint(system):
         return None
     return result["verdict"]
@@ -313,7 +312,7 @@ def run(
             if answer is None:
                 report.failed[page.id] = error
             else:
-                report.vetted[page.id] = settle(answer, page.kind == "incidental")
+                report.vetted[page.id] = settle(answer)
                 results[page.bundle][page.id] = {
                     **answer.model_dump(),
                     "verdict": report.vetted[page.id],

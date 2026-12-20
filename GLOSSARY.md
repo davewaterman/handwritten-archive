@@ -145,7 +145,7 @@ Deciding whether a page may go on the public site. Claude reads it against the p
 _Avoid_: Screening, moderation, review
 
 **Verdict**:
-The outcome of vetting: `public`, `held back`, or `unsure`. A doubtful page is unsure and waits for the curator, except an incidental page, which is held back. The curator's own decision on a page comes first. A page with no verdict, or one changed since, is private.
+The outcome of vetting: `public`, `held back`, or `unsure`. A doubtful page is unsure and waits for the curator. An incidental page is held back without being read. The curator's own decision on a page comes first. A page with no verdict, or one changed since, is private.
 _Avoid_: Rating, status
 
 **Decision**:

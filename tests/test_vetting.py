@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -85,9 +86,31 @@ def test_a_doubt_left_unsaid_is_unsure() -> None:
     assert settle(said("public", "the trombone")) == "unsure"
 
 
-def test_a_doubtful_incidental_page_is_held_back() -> None:
-    assert settle(said("unsure"), incidental=True) == "held back"
-    assert settle(said("public"), incidental=True) == "public"
+def test_an_incidental_page_is_held_back_unread(archive: Paths) -> None:
+    write(archive, "B1-S1-P2", "[incidental: phone bill]", incidental=True, author="other")
+    client = FakeClient()
+    report = vet(archive, client)
+    assert "B1-S1-P2" not in client.asked and report.remaining == 0
+    assert current(archive, "B1-S1-P2") == "held back"
+
+
+def test_an_incidental_page_called_public_before_is_held_back(archive: Paths) -> None:
+    vet(archive, FakeClient())
+    assert current(archive, "B1-S1-P1") == "public"
+    page = next(p for p in vetting.load_pages(archive, ["B1"]) if p.id == "B1-S1-P1")
+    result = vetting.load_results(archive.vetting, "B1")["B1-S1-P1"]
+    system = vetting.instructions(archive.rules_file, WALTER)
+    incidental = replace(page, kind="incidental")
+    result["page"] = incidental.fingerprint()
+    assert vetting.verdict(incidental, result, system) == "held back"
+
+
+def test_the_curator_can_publish_an_incidental_page(archive: Paths) -> None:
+    write(archive, "B1-S1-P2", "[incidental: a flyer]", incidental=True, author="other")
+    page = next(p for p in vetting.load_pages(archive, ["B1"]) if p.id == "B1-S1-P2")
+    archive.decisions_file.write_text(
+        f"{page.id}: {{verdict: public, page: '{page.fingerprint()}'}}\n")
+    assert current(archive, page.id) == "public"
 
 
 def test_each_page_is_read_and_saved(archive: Paths) -> None:
@@ -192,7 +215,7 @@ def test_a_cut_short_answer_is_a_failure(archive: Paths) -> None:
 
 
 def test_the_scan_is_sent_where_the_text_only_describes_it(archive: Paths) -> None:
-    write(archive, "B1-S1-P2", "[incidental: phone bill]", incidental=True, author="other")
+    write(archive, "B1-S1-P2", "[drawing: a heron]", kind="drawing")
     scan = archive.scans / "B1" / "B1-S1-P2.jpg"
     missing = vet(archive, FakeClient())
     assert list(missing.failed) == ["B1-S1-P2"]  # no scan to look at, so no verdict

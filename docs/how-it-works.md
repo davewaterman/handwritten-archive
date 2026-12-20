@@ -97,7 +97,7 @@ Everything else is marked, not changed:
 
 ### Incidental pages
 
-Many sheets are scrap: an ad or a listing he wrote on the back of. A printed side is incidental only when he wrote on the other side. A printed sheet with nothing of his on it was kept for its print, so the print is transcribed. Routine paperwork (a bill, a receipt, junk mail) is always incidental. Incidental pages can be read on the site, as context for the other side, but they're left out of search and the guide.
+Many sheets are scrap: an ad or a listing he wrote on the back of. A printed side is incidental only when he wrote on the other side. A printed sheet with nothing of his on it was kept for its print, so the print is transcribed. Routine paperwork (a bill, a receipt, junk mail) is always incidental. Incidental pages can be read on the site, as context for the other side, but they're left out of search and the guide. They aren't on the public site unless the curator decides otherwise.
 
 ### Context
 
