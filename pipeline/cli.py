@@ -222,10 +222,9 @@ def cmd_initials(args: argparse.Namespace, paths: Paths) -> int:
     except initials.InitialsError as e:
         print(f"initials: {e}", file=sys.stderr)
         return 1
-    unknown = sum(1 for p in people.people if not p.initials)
     print(f"Added {added} people and {public} names of public figures (${cost:.2f}).")
-    print(f"{paths.initials_file} lists {len(people.people)} people; {unknown} have no initials yet.")
-    print("Fill in those you know, then run `archive redact`.")
+    print(f"{paths.initials_file} lists {len(people.people)} people.")
+    print("Correct it if needed, then run `archive redact`.")
     return 0
 
 
@@ -240,6 +239,9 @@ def cmd_redact(args: argparse.Namespace, paths: Paths) -> int:
         return 1
     print(f"Public text in {paths.redacted}: {report.pages} pages, {report.redacted} of them "
           f"redacted. {report.scans_off} scans are left off.")
+    if report.untitled:
+        print(f"No public title, since it names someone: {', '.join(report.untitled)}. "
+              "Give each a `public_title` in bundles.yaml.")
     if report.not_ready:
         print(f"No public text for {len(report.not_ready)} pages (run `archive initials`):")
         for pid, why in report.not_ready.items():
@@ -553,7 +555,7 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--propose", nargs="*", metavar="TOPIC",
                    help="Propose the topic sections again, starting from these names if given")
 
-    q = sub.add_parser("initials", help="List the people named, and their initials in public")
+    q = sub.add_parser("initials", help="List the people named, so their names can be replaced in public")
     q.add_argument("bundles", nargs="*", metavar="BUNDLE",
                    help="Only read these bundles for names, to try it out")
 

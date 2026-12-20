@@ -1,4 +1,4 @@
-"""Who is named in the writings, and the initials that stand for them in public.
+"""Who is named in the writings, so that their names can be taken out of the public version.
 
 `archive initials` works in two steps, both kept with the private data:
 
@@ -11,7 +11,6 @@
 
     people:
     - name: Edith Ashby
-      initials: EA             # null: not known. Her first letter is used until it's filled in
       also: [Edith, Edie]      # every other way she is written
       only_on:                 # a name that is also a word, or someone else's name, counts
         Edie: [B2-S1-P1]       # as hers on these pages only
@@ -51,8 +50,8 @@ DRAFT_AT_ONCE = 350  # names grouped in one call
 
 FIND_PROMPT = """\
 These are pages from the writings of {name} {surname} ({years}). His family is \
-making a public version in which every private person's name becomes initials and \
-contact details are removed. List everything that has to be found. A name you miss \
+making a public version in which every private person's name and all contact \
+details are replaced. List everything that has to be found. A name you miss \
 is published, so read every line, including email headers, signatures, lists, \
 crossed-out words (~~like this~~), notes in brackets, and each page's tags and date.
 
@@ -62,7 +61,8 @@ Background on {name} and the people in his life:
 </context>
 
 names: every person named, including one named only by a first name, nickname, \
-surname or title and surname ("Dr. Lee"), and a family named by its surname.
+surname, title and surname ("Dr. Lee") or initials ("EA", "E.A.", "J." for a person), \
+and a family named by its surname.
 - text: the name exactly as written on the page, with its spelling and capitals, and \
 without a possessive 's. If a page writes someone in two ways, give both. Leave out \
 the marks of a doubtful reading: [Edith?] is Edith.
@@ -90,7 +90,7 @@ those of businesses. Towns, states and bare street names don't count.
 DRAFT_PROMPT = """\
 Below are the names found in the writings of {name} {surname} ({years}), each with a \
 number, how it was written, who the reader took it to be, and how many pages it is \
-on. Group them into people, so that each person can be given one set of initials.
+on. Group them into people.
 
 Background on {name} and the people in his life:
 <context>
@@ -101,7 +101,7 @@ For each person:
 - name: their fullest name as the list or the background gives it, without titles \
 like Dr. or Mrs. For a family named only by a surname, the surname.
 - items: the numbers of every entry that means them: nicknames, misspellings, \
-first name alone, married and birth names.
+first name alone, initials, married and birth names.
 - public: true only for someone known to the public at large, a historical or \
 religious figure, or a fictional character. When unsure, false.
 
@@ -369,14 +369,8 @@ def find(transcriptions: Path, folder: Path, context: str, person: Person, usage
 @dataclass
 class Listed:
     name: str
-    initials: str | None = None
     also: list[str] = field(default_factory=list)
     only_on: dict[str, list[str]] = field(default_factory=dict)
-
-    @property
-    def shown(self) -> str:
-        """What stands for them: their initials, or a first letter until those are known."""
-        return self.initials or self.name[0].upper()
 
     @property
     def names(self) -> list[str]:
@@ -399,12 +393,8 @@ class People:
         for p in raw.get("people") or []:
             if not isinstance(p, dict) or not p.get("name"):
                 raise InitialsError(f"{path.name}: an entry has no name: {p!r}")
-            # YAML reads an unquoted NO or ON as a yes/no value.
-            if isinstance(p.get("initials"), bool):
-                raise InitialsError(f"{path.name}: put quotes round the initials of {p['name']}")
             people.append(Listed(
-                str(p["name"]), str(p["initials"]) if p.get("initials") else None,
-                [str(a) for a in p.get("also") or []],
+                str(p["name"]), [str(a) for a in p.get("also") or []],
                 {str(k): [str(i) for i in v] for k, v in (p.get("only_on") or {}).items()}))
         return cls(people, [str(n) for n in raw.get("public") or []])
 
@@ -413,9 +403,8 @@ class People:
 
 
 HEADER = """\
-# The initials that stand for each private person in the public version.
+# The private people named in the writings, whose names are replaced in the public version.
 # Written by `archive initials`; edit it freely, since a rerun only adds to it.
-# initials: null means they aren't known: the first letter is used until you fill them in.
 # People with the most pages come first.
 """
 
@@ -423,7 +412,7 @@ HEADER = """\
 def save(people: People, path: Path) -> None:
     entries = []
     for p in people.people:
-        e: dict = {"name": p.name, "initials": p.initials}
+        e: dict = {"name": p.name}
         if p.also:
             e["also"] = p.also
         if p.only_on:
@@ -449,15 +438,6 @@ TITLES = {"dr", "mr", "mrs", "ms", "miss", "rev", "reverend", "fr", "father", "s
 
 def _untitled(name: str) -> str:
     return " ".join(w for w in name.split() if w.strip(".").lower() not in TITLES) or name
-
-
-def initials_of(name: str) -> str | None:
-    """JD for Jane Doe. None unless a first name and a surname are both there."""
-    words = [w for w in re.findall(r"[^\W\d_][\w.'’-]*", re.sub(r"\(.*?\)", "", name))
-             if w.strip(".").lower() not in TITLES]
-    if len(words) < 2 or len(words[-1].strip(".")) < 2:
-        return None
-    return (words[0][0] + words[-1][0]).upper()
 
 
 # ---- step 2: draft ----
@@ -542,6 +522,11 @@ def _mostly_not_names(forms: set[str], transcriptions: Path, found: dict[str, Bu
     return {w for w in single if unseen[w] and unseen[w] >= seen[w]}
 
 
+def _is_short(name: str) -> bool:
+    """ "M" or "T." could be anyone, or no one."""
+    return len(re.findall(r"[^\W\d_]", name)) < 3
+
+
 def _add(listed: People, groups, where: dict[tuple[str, str], list[str]], words: set[str],
          rare: set[str]) -> None:
     private = [g for g in groups if not g[1]]
@@ -555,16 +540,18 @@ def _add(listed: People, groups, where: dict[tuple[str, str], list[str]], words:
     for name, _, items in private:
         entry = by_name.get(name.casefold())
         if entry is None:
-            entry = by_name[name.casefold()] = Listed(name, initials_of(name))
+            entry = by_name[name.casefold()] = Listed(name)
             listed.people.append(entry)
+            # Only ever written "Dr. T" or "Dr. Young": the bare name counts nowhere by itself.
+            if name not in {t for t, _ in items} and " " not in name and (_is_short(name) or name.lower() in words):
+                entry.only_on[name] = []
         for text, who in items:
             at = where[text, who]
             size[entry.name] += len(at)
             if text != entry.name and text not in entry.also:
                 entry.also.append(text)
             most = max(claimed[text], key=lambda n: claimed[text][n])
-            short = len(re.findall(r"[^\W\d_]", text)) < 3  # "M" or "T." could be anyone
-            if short or text.lower() in words or text in rare or (len(claimed[text]) > 1 and name != most):
+            if _is_short(text) or text.lower() in words or text in rare or (len(claimed[text]) > 1 and name != most):
                 entry.only_on[text] = sorted({*entry.only_on.get(text, []), *at}, key=PageId.parse)
     listed.people.sort(key=lambda p: -size[p.name])  # stable: those already listed keep their order
     taken = {t.casefold() for t in claimed}

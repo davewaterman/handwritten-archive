@@ -149,11 +149,15 @@ The outcome of vetting: `public`, `held back`, or `unsure`. A doubtful page is u
 _Avoid_: Rating, status
 
 **Public text**:
-A page's transcription with each private person's name as initials and contact details removed. Made from the transcription by rule, never edited.
+A page's transcription with each private person's name as a label and contact details removed. Made from the transcription by rule, never edited.
 _Avoid_: Redacted copy, sanitised text
 
+**Label**:
+What stands for a private person in a page's public text: "[person A]", lettered in the order people appear. Letters start again on each page, so a label never links one page to another.
+_Avoid_: Initials, pseudonym, alias
+
 **Initials list**:
-The private people named in the writings, every way each is written, and the one set of initials that stands for them everywhere on the public site. Kept with the private data in `data/initials.yaml`.
+The private people named in the writings and every way each is written, their initials included. Kept with the private data in `data/initials.yaml`.
 _Avoid_: Name map, alias file
 
 **Public figure**:
