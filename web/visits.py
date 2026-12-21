@@ -1,13 +1,13 @@
 """Who uses the site: a count of what each relative does each day, and what they search and ask.
 
-Kept in `visits.sqlite` on the site's volume. Each request from someone with an invite link
+Kept in `visits.sqlite` on the site's volume, for good: nothing is ever removed. Each request from someone with an invite link
 counts under their name, including while they look at the public version. Everyone else
 counts together as "(public)", and the words of their searches and questions are never kept.
 
 From the repo, with the Railway CLI signed in:
 
-    railway run uv run python -m web.visits                   # each relative, last 30 days
-    railway run uv run python -m web.visits --days 7          # a shorter stretch
+    railway run uv run python -m web.visits                   # each relative, all time
+    railway run uv run python -m web.visits --days 7          # only the last 7 days
     railway run uv run python -m web.visits --asked           # their searches and questions
     railway run uv run python -m web.visits --asked "Aunt Jo" # one relative's
 """
@@ -85,24 +85,30 @@ def asked(db: sqlite3.Connection, since: str, who: str | None = None) -> list[tu
     return db.execute(query + " ORDER BY at DESC", values).fetchall()
 
 
-def report(db: sqlite3.Connection, days: int, today: dt.date, show_asked: bool,
+COLUMNS = (("sign-ins", "sign_in"), ("homepage", "home"), ("bundles", "bundle"),
+           ("pages", "page"), ("searches", "search"), ("questions", "question"))
+
+
+def report(db: sqlite3.Connection, days: int | None, today: dt.date, show_asked: bool,
            who: str | None) -> str:
-    since = (today - dt.timedelta(days=days - 1)).isoformat()
+    """All time, or only the last `days` days."""
+    since = "" if days is None else (today - dt.timedelta(days=days - 1)).isoformat()
+    span = "ever" if days is None else f"in the last {days} days"
     if show_asked:
         rows = asked(db, since, who)
         if not rows:
-            return f"No searches or questions in the last {days} days."
+            return f"No searches or questions {span}."
         return "\n".join(f"{at[:16].replace('T', ' ')}  {name}  {kind}: {text}"
                          for at, name, kind, text in rows)
     rows = summary(db, since)
     if not rows:
-        return f"Nobody has visited in the last {days} days."
-    lines = [f"The last {days} days (UTC):",
-             f"{'':20} {'last seen':>10} {'days':>5} {'pages':>6} {'bundles':>8} "
-             f"{'searches':>9} {'questions':>10}"]
+        return f"Nobody has visited {span}."
+    heading = "All time" if days is None else f"The last {days} days"
+    lines = [f"{heading} (UTC):",
+             f"{'':20} {'last seen':>10} {'days':>5} " + " ".join(f"{h:>{len(h)}}" for h, _ in COLUMNS)]
     for p in rows:
-        lines.append(f"{p['who'][:20]:20} {p['last']:>10} {p['days']:>5} {p['page']:>6} "
-                     f"{p['bundle']:>8} {p['search']:>9} {p['question']:>10}")
+        lines.append(f"{p['who'][:20]:20} {p['last']:>10} {p['days']:>5} "
+                     + " ".join(f"{p[k]:>{len(h)}}" for h, k in COLUMNS))
     return "\n".join(lines)
 
 
@@ -119,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     usage = ("usage: python -m web.visits [--days N]\n"
              '       python -m web.visits --asked ["Name"] [--days N]')
-    days, show_asked, who = 30, False, None
+    days, show_asked, who = None, False, None
     try:
         if "--days" in args:
             i = args.index("--days")

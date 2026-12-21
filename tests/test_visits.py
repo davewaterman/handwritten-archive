@@ -66,6 +66,9 @@ def test_the_report_lists_each_relative_then_the_public(tmp_path):
         assert names[-1] == PUBLIC and set(names) == {"Jo", "Al", PUBLIC}  # Bea is too long ago
         asked = report(db, 30, DAY.date(), True, "Jo")
         assert asked == "2026-12-21 15:30  Jo  search: a heron"
+        everyone = report(db, None, DAY.date(), False, None)
+        assert "All time" in everyone and "Bea" in everyone  # kept for good
+        assert "sign-ins" in everyone and "homepage" in everyone
 
 
 def test_the_site_counts_what_a_relative_does_and_keeps_their_words(archive, tmp_path):  # noqa: F811

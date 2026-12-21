@@ -398,13 +398,13 @@ The public version's Ask page reads only the public index (`site/public/`) and t
 
 ### Who uses the site
 
-The site counts what each relative does, by day, in `visits.sqlite` on the volume: signing in, the homepage, bundles, pages, searches and questions to the guide. It also keeps the words of each relative's searches and questions. Someone with an invite counts under their name, also while looking at the public version. Everyone else counts together as `(public)`, and their words are never kept.
+The site counts what each relative does, by day, in `visits.sqlite` on the volume, and keeps it for good: signing in, the homepage, bundles, pages, searches and questions to the guide. It also keeps the words of each relative's searches and questions. Someone with an invite counts under their name, also while looking at the public version. Everyone else counts together as `(public)`, and their words are never kept.
 
 ```
-railway run uv run python -m web.visits                    # each relative, last 30 days
-railway run uv run python -m web.visits --days 7           # a shorter stretch
+railway run uv run python -m web.visits                    # each relative, all time
+railway run uv run python -m web.visits --days 7           # only the last 7 days
 railway run uv run python -m web.visits --asked            # what they searched and asked
 railway run uv run python -m web.visits --asked "Aunt Jo"  # one relative's
 ```
 
-Days are UTC. Turning to a later page of the same search doesn't count it again.
+The report shows, for each person, when they were last seen, how many days they came, and their sign-ins, homepage visits, bundles, pages, searches and questions. Days are UTC. Turning to a later page of the same search doesn't count it again.
