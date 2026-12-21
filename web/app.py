@@ -37,6 +37,7 @@ from pipeline.person import NOBODY, Person
 from web import guide, home as homepage, render, search
 from web.spend import DAILY_CAP, SPEND_NAME, Spend
 from web.invites import REVOKED_NAME, YEAR, Revoked, read_preview, read_token
+from web.visits import PUBLIC, VISITS_NAME, Visits
 
 COOKIE = "invite"
 PREVIEW_COOKIE = "preview"
@@ -143,11 +144,12 @@ def _database(data: Path):
 def create_app(secret: str, embedder: Embedder | None = None, data: Path | None = None,
                ask: guide.Ask | None = None, secure_cookie: bool = True,
                public_open: bool = False, public_ask: guide.Ask | None = None,
-               spend: Spend | None = None) -> FastAPI:
+               spend: Spend | None = None, visits: Visits | None = None) -> FastAPI:
     """`secure_cookie=False` is only for a copy opened over plain http on this machine.
     `public_open` shows the public version to everyone without an invite. `public_ask` is
     the public guide's own Claude (by default one made from PUBLIC_ANTHROPIC_API_KEY, and
-    only if that key isn't the family guide's); `spend` counts what it costs each day."""
+    only if that key isn't the family guide's); `spend` counts what it costs each day.
+    `visits` counts what each relative does, and keeps what they search and ask."""
     public_version = Version(data / PUBLIC_FOLDER if data is not None else None)
 
     def _page(version: Version, template: str, status: int = 200, **values) -> HTMLResponse:
@@ -175,6 +177,13 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
 
         client = state.setdefault("public_client", anthropic.Anthropic(api_key=key))
         return lambda on_cost: guide.claude_ask(client, on_cost)
+
+    counted = visits if visits is not None else (
+        Visits(data / VISITS_NAME) if data is not None and data.is_dir() else None)
+
+    def note(version: Version, kind: str, text: str | None = None) -> None:
+        if counted is not None:
+            counted.note(version.name or version.viewer or PUBLIC, kind, text)
 
     def public_guide_on() -> bool:
         return spent is not None and public_claude() is not None
@@ -273,8 +282,11 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
 
     @app.get("/i/{token}")
     def sign_in(token: str):
-        if read_token(token, secret, revoked=revoked.get()) is None:
+        name = read_token(token, secret, revoked=revoked.get())
+        if name is None:
             return refused()
+        if counted is not None:
+            counted.note(name, "sign_in")
         return sign_in_with(COOKIE, token)
 
     @app.get("/preview/{token}")
@@ -326,6 +338,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
                 ).fetchall()
         # The only page search engines may list, and only once it's open to everyone.
         request.state.listed = listed = version.public and public_open
+        note(version, "home")
         return _page(version, "home.html", name=version.name, listed=listed,
                      photo=(version.data / PHOTO).exists() if version.data else False,
                      **homepage.context(rows, version.meta("overview"), version.person()))
@@ -357,6 +370,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
                 "SELECT * FROM pages WHERE bundle = ? ORDER BY position", (bundle_id,)
             ).fetchall()
         pages = [{**r, "start": render.first_words(r["text"])} for r in map(dict, rows)]
+        note(version, "bundle")
         return _page(version, "bundle.html", bundle=found, pages=pages)
 
     @app.get("/p/{page_id}")
@@ -370,6 +384,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             found = db.execute("SELECT * FROM pages WHERE id = ?", (page_id,)).fetchone()
             if found is None:
                 return missing(version)
+            note(version, "page")
 
             def one(where: str, *values) -> str | None:
                 row = db.execute(
@@ -412,6 +427,8 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             results = search.search(db, q, filters, offset)
             choices = {"bundles": search.bundles(db), "tags": search.tags(db)}
         asked = bool(q.strip()) or filters.any()
+        if asked and not offset:  # a search once, not again for each page of results
+            note(version, "search", _search_text(q, filters))
         params = {k: v for k, v in (("q", q), ("bundle", bundle), ("tag", tag),
                                     ("year_from", year_from), ("year_to", year_to)) if v}
         more = offset + len(results.hits) < results.total
@@ -463,6 +480,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             return JSONResponse({"error": "Ask a question."}, status_code=400)
         if len(question) > guide.MAX_QUESTION_CHARS:
             return JSONResponse({"error": "That question is too long."}, status_code=400)
+        note(version, "question", question)
         if version.public:
             return public_answer(request, version, question, history)
         if too_many(version.name):
@@ -579,6 +597,14 @@ def _cap() -> float:
         return float(os.environ.get("PUBLIC_GUIDE_DAILY_CAP", ""))
     except ValueError:
         return DAILY_CAP
+
+
+def _search_text(q: str, filters: search.Filters) -> str:
+    """A search as one line: its words, then any filters."""
+    parts = [q.strip()] if q.strip() else []
+    parts += [f"{k}={v}" for k, v in (("bundle", filters.bundle), ("tag", filters.tag),
+                                       ("from", filters.year_from), ("to", filters.year_to)) if v]
+    return " ".join(parts)
 
 
 def _int(value: str) -> int | None:
