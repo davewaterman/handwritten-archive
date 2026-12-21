@@ -283,22 +283,32 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
             return refused()
         return sign_in_with(PREVIEW_COOKIE, token)
 
+    def back_to(page: str) -> str:
+        """Where a switch lands: the same page if one is named, else the homepage."""
+        return f"/p/{page}" if guide.PAGE_ID_RE.fullmatch(page) else "/"
+
+    def on_public_site(page_id: str) -> bool:
+        if not public_version.ready:
+            return False
+        with _database(public_version.data) as db:
+            return db.execute("SELECT 1 FROM pages WHERE id = ?", (page_id,)).fetchone() is not None
+
     @app.get("/public")
-    def switch_to_public(request: Request):
+    def switch_to_public(request: Request, page: str = ""):
         """Someone with an invite looks at the public version, as strangers will see it."""
         token = request.cookies.get(COOKIE)
         if not token or read_token(token, secret, revoked=revoked.get()) is None:
             return refused()
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse(back_to(page), status_code=303)
         response.delete_cookie(PREVIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
         response.set_cookie(VIEW_COOKIE, "public", max_age=YEAR, httponly=True,
                             secure=secure_cookie, samesite="lax")
         return response
 
     @app.get("/full")
-    def switch_to_full(request: Request):
+    def switch_to_full(request: Request, page: str = ""):
         """Back from the public version to the family's."""
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse(back_to(page), status_code=303)
         response.delete_cookie(VIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
         return response
 
@@ -377,6 +387,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         return _page(
             version, "page.html", page=found, bundle=in_bundle, tags=json.loads(found["tags"]),
             other_side=other_side, before=before, after=after,
+            on_public=not version.public and on_public_site(found["id"]),
             # An incidental page's one line is our description, not anyone's words.
             body=render.transcription(
                 found["text"], None if found["incidental"] else found["author"], version.person().name

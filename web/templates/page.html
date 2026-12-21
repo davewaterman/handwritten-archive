@@ -7,7 +7,8 @@
 <p class="meta">{% if page.date_estimate %}{{ page.date_estimate }}{% else %}Undated{% endif %}{% if page.page_number %} · his page {{ page.page_number }}{% endif %} · <span title="Page code, for citing">{{ page.id }}</span></p>
 {% if tags %}<p class="badges">{% for t in tags %}<a class="badge" data-variant="outline" href="/search?tag={{ t|urlencode }}">{{ t }}</a>{% endfor %}</p>{% endif %}
 {% if not page.indexed %}<p class="meta">{% if page.incidental %}Not {{ person.name }}’s: this is the paper he wrote on the other side of.{% else %}Scratch work, described rather than transcribed.{% endif %}</p>{% endif %}
-{% if other_side %}<p class="actions"><a class="btn" data-variant="secondary" data-size="sm" href="/p/{{ other_side }}">Turn the sheet over</a></p>{% endif %}
+{% if other_side or viewer or on_public %}<p class="actions">{% if other_side %}<a class="btn" data-variant="secondary" data-size="sm" href="/p/{{ other_side }}">Turn the sheet over</a>{% endif %}{% if viewer %}<a class="btn" data-variant="secondary" data-size="sm" href="/full?page={{ page.id }}">See it on the full site</a>{% elif on_public %}<a class="btn" data-variant="secondary" data-size="sm" href="/public?page={{ page.id }}">See it on the public site</a>{% endif %}</p>{% endif %}
+{% if can_switch and not on_public %}<p class="meta">This page isn’t on the public site.</p>{% endif %}
 </div>
 {% if public and not page.image %}<p class="meta no-scan">The scan of this page isn’t shown, to protect people’s privacy.</p>{% endif %}
 <div class="spread{% if not page.image %} no-scan{% endif %}">

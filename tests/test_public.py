@@ -387,7 +387,10 @@ def test_family_see_what_strangers_see_and_nothing_more(built):
     assert "[person A] wrote from [email removed]" in c.get("/p/B1-S1-P2").text
     for path in ("/b/B1", "/p/B1-S1-P1", "/p/B1-S1-P2", "/search?q=heron"):
         mine, theirs = c.get(path).text, stranger.get(path).text
-        assert mine.replace('<a class="btn" data-variant="outline" data-size="sm" href="/full">Back to the full site</a>\n', "") == theirs, path
+        for ours in ('<a class="btn" data-variant="outline" data-size="sm" href="/full">Back to the full site</a>\n',
+                     f'<a class="btn" data-variant="secondary" data-size="sm" href="/full?page={path[3:]}">See it on the full site</a>'):
+            mine = mine.replace(ours, "")
+        assert mine == theirs, path
         assert "Preview the public site" not in mine
 
 
@@ -402,6 +405,35 @@ def test_the_preview_bar_says_what_it_is_and_leads_back(built):
     assert "B1-S1-P1" in c.get("/p/B1-S1-P1").text
     assert c.get("/full", follow_redirects=False).status_code == 303
     assert "Hello, Jo" in c.get("/").text and c.get(f"/p/{HELD}").status_code == 200
+
+
+def test_a_page_links_to_itself_on_the_other_site(built):
+    c = visitor(built, INVITE)
+    page = c.get("/p/B1-S1-P1").text
+    assert 'href="/public?page=B1-S1-P1">See it on the public site</a>' in page
+    assert "This page isn’t on the public site" not in page
+    held = c.get(f"/p/{HELD}").text
+    assert "See it on the public site" not in held and "This page isn’t on the public site" in held
+    r = c.get("/public?page=B1-S1-P1", follow_redirects=False)
+    assert r.headers["location"] == "/p/B1-S1-P1"
+    c.get("/public")
+    page = c.get("/p/B1-S1-P1").text
+    assert 'href="/full?page=B1-S1-P1">See it on the full site</a>' in page and "on the public site" not in page
+    assert c.get("/full?page=B1-S1-P1", follow_redirects=False).headers["location"] == "/p/B1-S1-P1"
+    assert "Hello, Jo" in c.get("/").text
+
+
+@pytest.mark.parametrize("page", ["//evil.example", "https://evil.example", "B1-S1-P1/../x", "nope"])
+def test_a_switch_only_ever_lands_on_this_site(built, page):
+    c = visitor(built, INVITE)
+    for path in ("/public", "/full"):
+        assert c.get(f"{path}?page={page}", follow_redirects=False).headers["location"] == "/"
+
+
+def test_strangers_see_no_link_between_the_sites(built):
+    for c in (visitor(built, PREVIEW), visitor(built, public_open=True)):
+        page = c.get("/p/B1-S1-P1").text
+        assert "/full?" not in page and "/public?" not in page and "isn’t on the public site" not in page
 
 
 def test_a_preview_link_shows_the_bar_without_a_way_back(built):
