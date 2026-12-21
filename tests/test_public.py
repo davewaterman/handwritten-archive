@@ -434,10 +434,12 @@ def test_a_visitor_gets_a_cited_answer_from_public_pages_only(built, sent):
     assert '<page id="B1-S1-P1"' in pages and "[person A]" in pages
 
 
-def test_the_public_prompt_never_lets_initials_be_guessed(built, sent):
-    public_guide(built, sent).post("/ask", json={"question": "Who is PH?"})
+def test_the_public_prompt_never_lets_labels_be_guessed(built, sent):
+    public_guide(built, sent).post("/ask", json={"question": "Who is person A?"})
     rules = sent[0][0][0]["text"]
-    assert "Never say, guess or hint who a set of initials stands for" in rules
+    assert "Never say, guess or hint who a label stands for" in rules
+    assert "compare who a label is across pages" in rules
+    assert "initials" not in rules
     assert "Never answer from elsewhere" in rules and "Answer only from the pages given" in rules
     assert "Cite only page IDs given to you" in rules and "grieving" not in rules
 

@@ -88,3 +88,10 @@ def fake_embeddings(monkeypatch):
     import pipeline.site
 
     monkeypatch.setattr(pipeline.site, "_fastembed", lambda: FakeEmbed())
+
+
+@pytest.fixture(autouse=True)
+def no_real_keys(monkeypatch):
+    """A real .env loaded by an earlier test must not turn on either guide or reach the API."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("PUBLIC_ANTHROPIC_API_KEY", raising=False)
