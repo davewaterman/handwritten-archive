@@ -183,6 +183,28 @@ def test_a_page_with_no_current_result_is_not_public(archive: Paths) -> None:
     assert current(archive, "B1-S1-P1") is None
 
 
+def test_keep_carries_verdicts_over_to_new_rules_without_the_model(archive: Paths) -> None:
+    vet(archive, FakeClient({"B1-S2-P1": said("held back")}))
+    archive.rules_file.write_text("Held back: gardens too.\n")
+    write(archive, "B1-S2-P1", "Who took the trombone? Not me.")
+    assert vetting.keep(archive, ["B1"], WALTER) == 1
+    assert current(archive, "B1-S1-P1") == "public" and current(archive, "B1-S2-P1") is None
+    kept = vetting.load_results(archive.vetting, "B1")["B1-S1-P1"]
+    assert kept["kept_from"] and kept["kept_from"] != kept["rules"]
+    again = FakeClient()
+    vet(archive, again)
+    assert again.asked == ["B1-S2-P1"]
+    assert vetting.keep(archive, ["B1"], WALTER) == 0
+
+
+def test_keep_never_overrides_a_decision(archive: Paths) -> None:
+    vet(archive, FakeClient())
+    archive.decisions_file.write_text("B1-S1-P1: {verdict: held back}\n")
+    archive.rules_file.write_text("Held back: gardens too.\n")
+    vetting.keep(archive, ["B1"], WALTER)
+    assert current(archive, "B1-S1-P1") == "held back"
+
+
 def test_changed_tags_and_author_count_as_a_change(archive: Paths) -> None:
     vet(archive, FakeClient())
     write(archive, "B1-S1-P1", tags=["trombone"])

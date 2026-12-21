@@ -325,3 +325,30 @@ def run(
         pool.shutdown(cancel_futures=True)
     report.remaining -= len(report.vetted)
     return report
+
+
+def keep(paths: Paths, bundles: list[str], person: Person) -> int:
+    """Keep the verdicts made under earlier rules, without asking the model again: each
+    unchanged page's result counts under the rules as they are now. Returns how many.
+
+    For a change to the rules that the curator has already applied by hand, through
+    decisions. A page that changed since it was vetted keeps no verdict. Each kept result
+    notes the rules it was made under, in `kept_from`."""
+    system = instructions(paths.rules_file, person)
+    now = rules_fingerprint(system)
+    pages = {p.id: p for p in load_pages(paths, bundles)}
+    kept = 0
+    for bundle in bundles:
+        results = load_results(paths.vetting, bundle)
+        changed = False
+        for pid, result in results.items():
+            page = pages.get(pid)
+            if page is None or result["rules"] == now or result["page"] != page.fingerprint():
+                continue
+            result["kept_from"] = result.get("kept_from") or result["rules"]
+            result["rules"] = now
+            kept += 1
+            changed = True
+        if changed:
+            save_results(paths.vetting, bundle, results)
+    return kept

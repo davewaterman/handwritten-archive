@@ -473,10 +473,19 @@ def cmd_public(args: argparse.Namespace, paths: Paths) -> int:
 
 
 def cmd_vet(args: argparse.Namespace, paths: Paths) -> int:
-    from pipeline.vetting import VettingError, run
+    from pipeline.vetting import VettingError, keep, run
 
     chosen = args.bundles or [
         b for b, d in bundles_file.load(paths.bundles_file).items() if not (d or {}).get("sample")]
+    if args.keep:
+        try:
+            n = keep(paths, chosen, person.load(paths.person_file))
+        except VettingError as e:
+            print(f"vet: {e}", file=sys.stderr)
+            return 1
+        print(f"Kept {n} verdicts under the new rules, without reading the pages again. "
+              "Run `archive vet` for any page still without one.")
+        return 0
 
     def progress(done: int, total: int) -> None:
         if done % 50 == 0 or done == total:
@@ -627,6 +636,8 @@ def main(argv: list[str] | None = None) -> int:
     some.add_argument("--page", action="append", help="Only this page ID (repeatable)")
     some.add_argument("--sample", type=int, metavar="N",
                       help="Only N pages picked at random, to see results and the cost of the rest")
+    some.add_argument("--keep", action="store_true",
+                      help="Keep the verdicts made under earlier rules, without asking Claude again")
 
     y = sub.add_parser("decide", help="Decide the unsure pages, and check a sample of the public ones")
     y.add_argument("--port", type=int, default=8001)

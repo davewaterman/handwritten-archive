@@ -168,7 +168,7 @@ uv run archive vet
 
 Claude checks every page against each rule. If it has a doubt, the page is **unsure** and waits for you. Each result gives the reason, the question for you to decide, and the questionable words. Withheld pages are never sent. Nor are incidental pages: they are held back, since there is nothing of his on them. To publish one anyway, add it by hand to `data/public-decisions.yaml`.
 
-It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. A page with no up-to-date result is private. It costs about half a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
+It saves as it goes, so you can stop it and run it again. A rerun only reads pages that are new or have changed. Changing the rules makes every result out of date, so the next run reads them all. If you have already applied a change by hand, holding back the pages it is about, run `archive vet --keep` instead: each unchanged page keeps the verdict it had, and nothing is sent to Claude. A page that has changed since still needs `archive vet`. A page with no up-to-date result is private. It costs about half a cent a page. Use `--page B3-S17-P1` for one page (repeat it for more), or name bundles.
 
 ### Decide the unsure pages
 
