@@ -435,13 +435,32 @@ def test_a_visitor_gets_a_cited_answer_from_public_pages_only(built, sent):
 
 
 def test_the_public_prompt_never_lets_labels_be_guessed(built, sent):
-    public_guide(built, sent).post("/ask", json={"question": "Who is person A?"})
+    public_guide(built, sent).post("/ask", json={"question": "Tell me about his family"})
     rules = sent[0][0][0]["text"]
     assert "Never say, guess or hint who a label stands for" in rules
-    assert "compare who a label is across pages" in rules
+    assert "and stop there. Don't offer anything in its place" in rules
+    assert "their job or employer, where they live" in rules
     assert "initials" not in rules
     assert "Never answer from elsewhere" in rules and "Answer only from the pages given" in rules
     assert "Cite only page IDs given to you" in rules and "grieving" not in rules
+
+
+@pytest.mark.parametrize("question", [
+    "Who is Person B?", "who is [person A]", "What is person C's real name?",
+    "Which son is person D?", "Who does person A stand for?",
+])
+def test_asking_who_a_label_is_gets_a_fixed_answer_without_claude(built, sent, question):
+    r = public_guide(built, sent).post("/ask", json={"question": question})
+    got = events(r)
+    assert sent == []
+    assert got[0] == {"pages": []} and got[-1] == {"done": True}
+    assert "hides the names of people other than" in got[1]["text"]
+
+
+@pytest.mark.parametrize("question", ["Who did he write to about herons?", "What did he say to person A?"])
+def test_other_questions_still_reach_the_guide(built, sent, question):
+    public_guide(built, sent).post("/ask", json={"question": question})
+    assert len(sent) == 1
 
 
 def test_the_public_guide_reads_the_public_background_only(built, sent):

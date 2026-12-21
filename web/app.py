@@ -448,6 +448,11 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
 
     def public_answer(request: Request, version: Version, question: str, history: list):
         """A visitor's question: held to the day's spending cap and to their own hourly limit."""
+        if guide.asks_who_a_label_is(question):
+            return StreamingResponse(
+                (json.dumps(e) + "\n" for e in guide.label_answer(version.person())),
+                media_type="application/x-ndjson", headers={"Cache-Control": "no-store"},
+            )
         if not spent.reserve():  # the cap is the same for everyone, so it comes first
             return JSONResponse({"error": CAP_MESSAGE}, status_code=503)
         if too_many(f"public:{visitor_id(request)}", PUBLIC_QUESTIONS_PER_HOUR):

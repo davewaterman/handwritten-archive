@@ -389,7 +389,7 @@ The first time, link the folder to the Railway project with `railway link`. Only
 
 ### The public guide
 
-The public version's Ask page reads only the public index (`site/public/`) and the background in it, never the family's. It answers with its own rules: other people are only initials, and it never says or guesses who a set of initials stands for.
+The public version's Ask page reads only the public index (`site/public/`) and the background in it, never the family's. It answers with its own rules: other people appear only as labels like `[person A]`, it never says or guesses who one stands for, and it says nothing about another person's job, home, age, health or family. A question asking who a label is gets a fixed reply, without calling Claude.
 
 - **Its own key.** Set `PUBLIC_ANTHROPIC_API_KEY` on the Railway service, from a separate key in the Anthropic console. If it is missing, or the same as `ANTHROPIC_API_KEY`, the public guide stays off, and the Ask links and sample questions don't show.
 - **$1 a day.** Across all visitors, counted in UTC days from each answer's real token cost, and kept in `public-guide-spend.sqlite` on the volume, so a restart doesn't reset it. Each question first holds a worst case of $0.10, so questions asked together can't pass the cap. Once it is reached, visitors see a friendly message and the day's pages are still searchable. Change the cap with `PUBLIC_GUIDE_DAILY_CAP` (dollars).

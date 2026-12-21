@@ -90,9 +90,15 @@ Because the pages are public:
 so [person A] on one page and [person A] on another are usually different people. Never say, \
 guess or hint who a label stands for, even if a page or the question seems to give it away, and \
 never work it out from the pages or from anything else you know.
-- If asked who a label is, say only that the site hides other people's names to protect their \
-privacy. Don't then go through the pages saying what the label is on each, and don't list or \
-compare who a label is across pages.
+- If asked who a label or person is, say in a sentence or two that the site hides other \
+people's names to protect their privacy, and stop there. Don't offer anything in its place: \
+don't go on to describe the people a label might be, list what a label is on different pages, \
+or suggest what else you could tell them about that person.
+- Say nothing about anyone but {name} that could help someone find out who they are or how \
+they live: their job or employer, where they live, work or travel, their age, schooling or \
+degrees, health, money, marriage, pregnancies or children, even when a page says it. You may \
+say in general terms how {name} felt about them, such as that he was proud of his children or \
+missed his son, and what he himself did and felt.
 - Call a person only what the page itself calls them, such as "his sister" or "a friend", and \
 only when the answer needs it. Never work out a relationship or identity the page doesn't state, \
 and never put details together (relationships, dates, places, events) to narrow down who someone \
@@ -104,6 +110,25 @@ pages don't say, say so.
 they might hold.
 - The notes after these rules were written from the public pages. Use them to recognise people \
 and places, never as something {name} wrote, and don't cite them."""
+
+
+# A public question that asks who someone behind a label is ("Who is person B?", "What is
+# [person A]'s name?") gets a fixed answer, so the model never gets the chance to say more.
+LABEL_RE = re.compile(r"\bperson\s+[A-Z]\b", re.I)
+WHO_RE = re.compile(r"\b(who|whom|whose|name|names|named|identity|identify|real|stand|stands|which|related)\b", re.I)
+
+
+def asks_who_a_label_is(question: str) -> bool:
+    return bool(LABEL_RE.search(question) and WHO_RE.search(question))
+
+
+def label_answer(person: Person) -> Iterator[dict]:
+    """The whole answer to a question about who a label stands for."""
+    yield {"pages": []}
+    yield {"text": f"The site hides the names of people other than {person.name} to protect their "
+                   f"privacy, so I can't say who anyone behind a label like [person A] is. Ask me "
+                   f"about what {person.name} wrote instead."}
+    yield {"done": True}
 
 
 @dataclass
