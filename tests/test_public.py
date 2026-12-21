@@ -363,6 +363,88 @@ def test_revoking_ends_a_preview_too(built):
     assert c.get("/").status_code == 401
 
 
+# Family switching to the public version
+
+FAMILY_PAGES = ("/", "/b/B1", "/p/B1-S1-P1", "/search?q=heron", "/ask")
+
+
+def test_every_family_page_links_to_a_preview_of_the_public_site(built):
+    c = visitor(built, INVITE)
+    for path in FAMILY_PAGES:
+        assert '<a class="btn" data-variant="ghost" href="/public">Preview the public site</a>' in c.get(path).text, path
+    c = visitor(built, INVITE, public_open=True)
+    assert 'href="/public">Public version</a>' in c.get("/").text
+
+
+def test_family_see_what_strangers_see_and_nothing_more(built):
+    c = visitor(built, INVITE)
+    assert c.get("/public", follow_redirects=False).status_code == 303
+    stranger = visitor(built, PREVIEW)
+    home = c.get("/").text
+    assert "Hello, Jo" not in home and "Made by" in home
+    assert c.get(f"/p/{HELD}").status_code == 404 and c.get(f"/img/{HELD}.jpg").status_code == 404
+    assert "No pages match" in c.get(f"/search?q={SECRET_WORD}").text
+    assert "[person A] wrote from [email removed]" in c.get("/p/B1-S1-P2").text
+    for path in ("/b/B1", "/p/B1-S1-P1", "/p/B1-S1-P2", "/search?q=heron"):
+        mine, theirs = c.get(path).text, stranger.get(path).text
+        assert mine.replace('<a class="btn" data-variant="outline" data-size="sm" href="/full">Back to the full site</a>\n', "") == theirs, path
+        assert "Preview the public site" not in mine
+
+
+def test_the_preview_bar_says_what_it_is_and_leads_back(built):
+    c = visitor(built, INVITE)
+    c.get("/public")
+    for path in ("/", "/b/B1", "/p/B1-S1-P1", "/search", "/ask", "/p/B9-S9-P1"):
+        page = c.get(path).text
+        assert "This is a preview of the public version. It isn’t open yet" in page, path
+        assert "tell " in page and "using the code under its title" in page
+        assert 'href="/full">Back to the full site</a>' in page
+    assert "B1-S1-P1" in c.get("/p/B1-S1-P1").text
+    assert c.get("/full", follow_redirects=False).status_code == 303
+    assert "Hello, Jo" in c.get("/").text and c.get(f"/p/{HELD}").status_code == 200
+
+
+def test_a_preview_link_shows_the_bar_without_a_way_back(built):
+    page = visitor(built, PREVIEW).get("/").text
+    assert "This is a preview of the public version" in page and "/full" not in page
+
+
+def test_switching_needs_a_live_invite(built):
+    assert visitor(built).get("/public").status_code == 401
+    assert visitor(built, PREVIEW).get("/public").status_code == 401
+    c = visitor(built, INVITE)
+    c.get("/public")
+    (built.site / "revoked.json").write_text('{"Jo": 99999999999}')
+    for path in ("/", "/p/B1-S1-P1", "/public"):
+        assert c.get(path).status_code == 401, path
+
+
+def test_opening_an_invite_link_again_goes_back_to_the_full_site(built):
+    c = visitor(built, INVITE)
+    c.get("/public")
+    c.get(INVITE)
+    assert "Hello, Jo" in c.get("/").text
+
+
+def test_after_launch_family_can_still_switch_without_preview_wording(built):
+    c = visitor(built, INVITE, public_open=True)
+    c.get("/public")
+    page = c.get("/").text
+    assert "preview" not in page.lower() and "You’re seeing the public version" in page
+    assert 'href="/full">Back to the full site</a>' in page
+    stranger = visitor(built, public_open=True).get("/").text
+    assert "notice" not in stranger and "/full" not in stranger
+
+
+def test_family_asking_in_the_public_version_get_the_public_guide(built, sent):
+    c = public_guide(built, sent)
+    c.cookies.clear()
+    c.get(INVITE)
+    c.get("/public")
+    c.post("/ask", json={"question": "heron"})
+    assert len(sent) == 1 and "Because the pages are public" in sent[0][0][0]["text"]
+
+
 def test_a_redacted_page_has_its_text_and_a_line_where_the_scan_would_be(built):
     c = visitor(built, PREVIEW)
     page = c.get("/p/B1-S1-P2").text

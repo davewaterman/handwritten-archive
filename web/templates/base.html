@@ -12,8 +12,14 @@
 <body>
 {% block header %}<header class="bar"><div class="wrap">
 <span><a class="home" href="/">{{ person.name }}’s writings</a>{% block crumb %}{% endblock %}</span>
-<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a>{% if guide_on %}<a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endif %}{% endblock %}</nav>
+<nav>{% block tools %}<a class="btn" data-variant="ghost" href="/search">Search</a>{% if guide_on %}<a class="btn" data-variant="ghost" href="/ask">Ask</a>{% endif %}{% if can_switch %}<a class="btn" data-variant="ghost" href="/public">{% if public_open %}Public version{% else %}Preview the public site{% endif %}</a>{% endif %}{% endblock %}</nav>
 </div></header>{% endblock %}
+{% if public and (viewer or not public_open) %}<div class="notice"><div class="wrap">
+{% if public_open %}<p>You’re seeing the public version, as anyone can.</p>
+{% else %}<p>This is a preview of the public version. It isn’t open yet; when it is, this is exactly what anyone will see. If there’s anything you want taken down, tell {{ maker.name if maker else "the family" }} which page, using the code under its title.</p>
+{% endif %}{% if viewer %}<a class="btn" data-variant="outline" data-size="sm" href="/full">Back to the full site</a>
+{% endif %}</div></div>
+{% endif %}
 {% block main %}{% endblock %}
 {% if maker %}<footer class="foot"><div class="wrap"><p class="meta">Made by <a href="{{ maker.url }}">{{ maker.name }}</a></p></div></footer>
 {% endif %}</body>

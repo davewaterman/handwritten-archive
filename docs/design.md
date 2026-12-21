@@ -35,3 +35,4 @@ A family archive, not an app. Warm paper, dark ink, one rust accent. Quiet and r
 | No scan to show | `<p class="meta no-scan">` under the page's heading, then `.spread.no-scan`: one column of text |
 | Footer (public version only) | `footer.foot`: one `.meta` line saying who made the site |
 | Facts line | `dl.facts`: serif numbers over sans labels, computed from the index |
+| Preview bar (public version, before launch or seen by family) | `div.notice` under the header: one `<p>` on the panel colour, then an outline `btn` back to the full site for family |

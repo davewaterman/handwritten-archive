@@ -40,6 +40,7 @@ from web.invites import REVOKED_NAME, YEAR, Revoked, read_preview, read_token
 
 COOKIE = "invite"
 PREVIEW_COOKIE = "preview"
+VIEW_COOKIE = "view"  # "public" while someone with an invite looks at the public version
 PUBLIC_FOLDER = "public"
 DB_NAME = "site.sqlite"
 PHOTO = "photo.webp"
@@ -76,6 +77,7 @@ class Version:
 
     data: Path | None
     name: str | None = None  # the relative's; nobody's in the public version
+    viewer: str | None = None  # in the public version, the relative who switched to it
 
     @property
     def public(self) -> bool:
@@ -152,7 +154,9 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         maker = version.meta("maker") if version.public else None
         return _render(version.person(), template, status, public=version.public,
                        guide_on=not version.public or public_guide_on(),
-                       maker=json.loads(maker) if maker else None, **values)
+                       maker=json.loads(maker) if maker else None, public_open=public_open,
+                       viewer=version.viewer, can_switch=not version.public and public_version.ready,
+                       **values)
 
     state: dict = {"embedder": embedder, "ask": ask}
     vectors, public_vectors = guide.Vectors(), guide.Vectors()
@@ -240,6 +244,8 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         token = request.cookies.get(COOKIE)
         name = read_token(token, secret, revoked=names) if token else None
         if name is not None:
+            if request.cookies.get(VIEW_COOKIE) == "public":
+                return Version(public_version.data, viewer=name)
             return Version(data, name)
         return public_version if public_open else None
 
@@ -255,6 +261,7 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         response = RedirectResponse("/", status_code=303)
         if cookie != PREVIEW_COOKIE:
             response.delete_cookie(PREVIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
+        response.delete_cookie(VIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
         response.set_cookie(
             cookie, token, max_age=YEAR, httponly=True, secure=secure_cookie, samesite="lax"
         )
@@ -275,6 +282,25 @@ def create_app(secret: str, embedder: Embedder | None = None, data: Path | None 
         if read_preview(token, secret, revoked=revoked.get()) is None:
             return refused()
         return sign_in_with(PREVIEW_COOKIE, token)
+
+    @app.get("/public")
+    def switch_to_public(request: Request):
+        """Someone with an invite looks at the public version, as strangers will see it."""
+        token = request.cookies.get(COOKIE)
+        if not token or read_token(token, secret, revoked=revoked.get()) is None:
+            return refused()
+        response = RedirectResponse("/", status_code=303)
+        response.delete_cookie(PREVIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
+        response.set_cookie(VIEW_COOKIE, "public", max_age=YEAR, httponly=True,
+                            secure=secure_cookie, samesite="lax")
+        return response
+
+    @app.get("/full")
+    def switch_to_full(request: Request):
+        """Back from the public version to the family's."""
+        response = RedirectResponse("/", status_code=303)
+        response.delete_cookie(VIEW_COOKIE, secure=secure_cookie, httponly=True, samesite="lax")
+        return response
 
     @app.get("/")
     def home(request: Request):

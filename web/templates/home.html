@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block tools %}{% if bundles %}<form action="/search" method="get"><input class="input" type="search" name="q" placeholder="Search his writings" aria-label="Search his writings"><button class="btn" data-variant="secondary">Search</button></form>{% if guide_on %}<a class="btn" href="/ask">Ask a question</a>{% endif %}{% endif %}{% endblock %}
+{% block tools %}{% if bundles %}<form action="/search" method="get"><input class="input" type="search" name="q" placeholder="Search his writings" aria-label="Search his writings"><button class="btn" data-variant="secondary">Search</button></form>{% if guide_on %}<a class="btn" href="/ask">Ask a question</a>{% endif %}{% endif %}{% if can_switch %}<a class="btn" data-variant="ghost" href="/public">{% if public_open %}Public version{% else %}Preview the public site{% endif %}</a>{% endif %}{% endblock %}
 {% block main %}<main class="wrap home">
 {% if name %}<p class="meta">Hello, {{ name }}.</p>{% endif %}
 {% if bundles %}

@@ -295,7 +295,7 @@ The footer says who made the site, from `publish.yaml`:
 made_by: {name: Wren Quill, url: "https://github.com/wren"}
 ```
 
-Until launch, only a preview link opens the public version:
+Until launch, the public version is closed to strangers. Family with an invite see **Preview the public site** in the header of every page: it shows them the public version exactly as strangers will, under a bar that says it's a preview, asks them to tell you about anything they want taken down, and leads back to the full site. After launch the link reads **Public version** and the bar only leads back. To show the public version to someone without an invite, send a preview link:
 
 ```
 railway run uv run python -m web.invites --preview "Aunt Jo"
